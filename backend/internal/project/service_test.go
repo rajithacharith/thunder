@@ -13,11 +13,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/tests/mocks/managedresourcemock"
-	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
 )
 
@@ -33,10 +31,8 @@ var testCreatedAt = time.Date(2026, 10, 23, 10, 15, 0, 0, time.UTC)
 
 type ProjectServiceTestSuite struct {
 	suite.Suite
-	mockStore     *projectStoreInterfaceMock
-	mockOUService *oumock.OrganizationUnitServiceInterfaceMock
-	mockEntities  *projectEntityReaderMock
-	service       *projectService
+	mockStore *projectStoreInterfaceMock
+	service   *projectService
 }
 
 func TestProjectServiceTestSuite(t *testing.T) {
@@ -45,14 +41,10 @@ func TestProjectServiceTestSuite(t *testing.T) {
 
 func (suite *ProjectServiceTestSuite) SetupTest() {
 	suite.mockStore = newProjectStoreInterfaceMock(suite.T())
-	suite.mockOUService = oumock.NewOrganizationUnitServiceInterfaceMock(suite.T())
-	suite.mockOUService.On("GetSystemOUID", mock.Anything).Return(testSystemOUID, nil).Maybe()
-	suite.mockEntities = newProjectEntityReaderMock(suite.T())
 	mockTx := transactionmock.NewTransactionerMock(suite.T())
 	mockTx.On("Transact", mock.Anything, mock.Anything).
 		Return(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
-	suite.service = newProjectService(suite.mockStore, mockTx, suite.mockOUService, suite.mockEntities,
-		discardingBus{})
+	suite.service = newProjectService(suite.mockStore, mockTx, discardingBus{})
 }
 
 // project is the project the store holds in these tests.
@@ -219,75 +211,6 @@ func (suite *ProjectServiceTestSuite) TestGetProject() {
 	})
 }
 
-func (suite *ProjectServiceTestSuite) TestValidateProjectOU() {
-	suite.Run("the system organization unit", func() {
-		suite.SetupTest()
-		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-
-		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, testSystemOUID))
-	})
-	suite.Run("an organization unit of the project", func() {
-		suite.SetupTest()
-		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-		suite.mockOUService.On("GetOrganizationUnitProjectID", mock.Anything, "project-ou").
-			Return(testProjectID, nil).Once()
-
-		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, "project-ou"))
-	})
-}
-
-func (suite *ProjectServiceTestSuite) TestValidateProjectOU_Fails() {
-	for name, tc := range map[string]struct {
-		storeErr    error
-		ouErr       *tidcommon.ServiceError
-		ouID        string
-		ouProjectID string
-		ouLookupErr *tidcommon.ServiceError
-		expected    tidcommon.ServiceError
-	}{
-		"an unknown project": {storeErr: errProjectNotFound, expected: ErrorProjectNotFound},
-		"a store error": {
-			storeErr: errors.New("db"), expected: tidcommon.InternalServerError,
-		},
-		"an organization unit of another project": {
-			ouID: "other-ou", ouProjectID: "another-project", expected: ErrorOUNotInProject,
-		},
-		"an organization unit of no project": {ouID: "other-ou", expected: ErrorOUNotInProject},
-		"an organization unit that does not exist": {
-			ouID: "other-ou", ouLookupErr: &ou.ErrorOrganizationUnitNotFound, expected: ErrorOUNotInProject,
-		},
-		"an organization unit that cannot be read": {
-			ouID: "other-ou", ouLookupErr: &tidcommon.InternalServerError, expected: tidcommon.InternalServerError,
-		},
-		"no organization unit": {expected: ErrorOUNotInProject},
-		"no system organization unit": {
-			ouID: testSystemOUID, ouErr: &tidcommon.InternalServerError, expected: tidcommon.InternalServerError,
-		},
-	} {
-		suite.Run(name, func() {
-			suite.SetupTest()
-			if tc.ouErr != nil {
-				suite.mockOUService.ExpectedCalls = nil
-				suite.mockOUService.On("GetSystemOUID", mock.Anything).Return("", tc.ouErr)
-			}
-			if tc.storeErr != nil {
-				suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, tc.storeErr)
-			} else {
-				suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-			}
-			if tc.ouID != "" && tc.ouID != testSystemOUID {
-				suite.mockOUService.On("GetOrganizationUnitProjectID", mock.Anything, tc.ouID).
-					Return(tc.ouProjectID, tc.ouLookupErr).Once()
-			}
-
-			svcErr := suite.service.ValidateProjectOU(context.Background(), testProjectID, tc.ouID)
-
-			suite.Require().NotNil(svcErr)
-			suite.Equal(tc.expected, *svcErr)
-		})
-	}
-}
-
 func (suite *ProjectServiceTestSuite) TestProjectNames() {
 	suite.Run("names each project by its display name", func() {
 		suite.SetupTest()
@@ -400,59 +323,27 @@ func (suite *ProjectServiceTestSuite) TestUpdateProject() {
 func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	suite.Run("deletes the project", func() {
 		suite.SetupTest()
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(nil)
 
 		suite.Nil(suite.service.DeleteProject(context.Background(), testProjectID))
 	})
-	suite.Run("refused while resources are in the project", func() {
+	suite.Run("deleting a project that does not exist succeeds", func() {
 		suite.SetupTest()
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(true, nil)
-
-		suite.Equal(ErrorProjectNotEmpty, *suite.service.DeleteProject(context.Background(), testProjectID))
-		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
-	})
-	suite.Run("resource check fails", func() {
-		suite.SetupTest()
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, errors.New("db"))
-
-		suite.Equal(tidcommon.InternalServerError, *suite.service.DeleteProject(context.Background(), testProjectID))
-	})
-	suite.Run("refused while a resource check finds resources", func() {
-		suite.SetupTest()
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return false, nil
-		})
-		suite.service.AddResourceCheck(func(_ context.Context, projectID string) (bool, *tidcommon.ServiceError) {
-			return projectID == testProjectID, nil
-		})
-
-		suite.Equal(ErrorProjectNotEmpty, *suite.service.DeleteProject(context.Background(), testProjectID))
-		suite.mockEntities.AssertNotCalled(suite.T(), "ProjectHasEntities", mock.Anything, mock.Anything)
-		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
-	})
-	suite.Run("deletes once no resource check finds resources", func() {
-		suite.SetupTest()
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return false, nil
-		})
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
-		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(nil)
+		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(errProjectNotFound)
 
 		suite.Nil(suite.service.DeleteProject(context.Background(), testProjectID))
 	})
-	suite.Run("a registered resource check fails", func() {
+	suite.Run("refused for a project a control plane deployed", func() {
 		suite.SetupTest()
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return false, &tidcommon.InternalServerError
-		})
+		managed := managedresourcemock.NewStoreInterfaceMock(suite.T())
+		managed.EXPECT().IsManaged(mock.Anything, testProjectID, managedresource.TypeProject).Return(true, nil)
+		suite.service.managed = managed
 
-		suite.Equal(tidcommon.InternalServerError, *suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.Equal(ErrorManagedProject, *suite.service.DeleteProject(context.Background(), testProjectID))
 		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
 	})
 	suite.Run("delete fails", func() {
 		suite.SetupTest()
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(errors.New("db"))
 
 		suite.Equal(tidcommon.InternalServerError, *suite.service.DeleteProject(context.Background(), testProjectID))
@@ -463,28 +354,9 @@ func (suite *ProjectServiceTestSuite) TestCheckProjectDeletion() {
 	suite.Run("deletable", func() {
 		suite.SetupTest()
 		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 
 		suite.Nil(suite.service.CheckProjectDeletion(context.Background(), testProjectID))
 		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
-	})
-	suite.Run("refused while applications or agents are in the project", func() {
-		suite.SetupTest()
-		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(true, nil)
-
-		suite.Equal(ErrorProjectNotEmpty, *suite.service.CheckProjectDeletion(context.Background(), testProjectID))
-		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
-	})
-	suite.Run("refused while a resource check finds resources", func() {
-		suite.SetupTest()
-		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return true, nil
-		})
-
-		suite.Equal(ErrorProjectNotEmpty, *suite.service.CheckProjectDeletion(context.Background(), testProjectID))
-		suite.mockEntities.AssertNotCalled(suite.T(), "ProjectHasEntities", mock.Anything, mock.Anything)
 	})
 	suite.Run("refused for a project a control plane deployed", func() {
 		suite.SetupTest()
@@ -494,7 +366,6 @@ func (suite *ProjectServiceTestSuite) TestCheckProjectDeletion() {
 		suite.service.managed = managed
 
 		suite.Equal(ErrorManagedProject, *suite.service.CheckProjectDeletion(context.Background(), testProjectID))
-		suite.mockEntities.AssertNotCalled(suite.T(), "ProjectHasEntities", mock.Anything, mock.Anything)
 	})
 	suite.Run("project not found", func() {
 		suite.SetupTest()
@@ -505,14 +376,6 @@ func (suite *ProjectServiceTestSuite) TestCheckProjectDeletion() {
 	suite.Run("store failure", func() {
 		suite.SetupTest()
 		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, errors.New("db"))
-
-		suite.Equal(tidcommon.InternalServerError,
-			*suite.service.CheckProjectDeletion(context.Background(), testProjectID))
-	})
-	suite.Run("entity check fails", func() {
-		suite.SetupTest()
-		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, errors.New("db"))
 
 		suite.Equal(tidcommon.InternalServerError,
 			*suite.service.CheckProjectDeletion(context.Background(), testProjectID))

@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/thunder-id/thunderid/internal/ou"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
@@ -30,7 +29,7 @@ const (
 	maxDescriptionLength = 255
 )
 
-// ProjectServiceInterface manages projects and resolves the organization units they include.
+// ProjectServiceInterface manages projects.
 type ProjectServiceInterface interface {
 	CreateProject(ctx context.Context, request ProjectRequest) (*Project, *tidcommon.ServiceError)
 	GetProject(ctx context.Context, id string) (*Project, *tidcommon.ServiceError)
@@ -38,33 +37,18 @@ type ProjectServiceInterface interface {
 	UpdateProject(ctx context.Context, id string, request ProjectRequest) (*Project, *tidcommon.ServiceError)
 	DeleteProject(ctx context.Context, id string) *tidcommon.ServiceError
 	CheckProjectDeletion(ctx context.Context, id string) *tidcommon.ServiceError
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
 	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
 	ProjectNames(ctx context.Context) (map[string]string, *tidcommon.ServiceError)
 	ImportProject(ctx context.Context, id, handle, displayName, description string, upsert bool) (
 		bool, *tidcommon.ServiceError)
-	AddResourceCheck(check ResourceCheck)
-}
-
-// ResourceCheck reports whether any resource of one type, such as a theme, still belongs to a project.
-type ResourceCheck func(ctx context.Context, projectID string) (bool, *tidcommon.ServiceError)
-
-// projectEntityReader reports whether any entity, such as an application or an agent, is in a project.
-type projectEntityReader interface {
-	ProjectHasEntities(ctx context.Context, projectID string) (bool, error)
 }
 
 // projectService is the default implementation of ProjectServiceInterface.
 type projectService struct {
 	store         projectStoreInterface
 	transactioner providers.Transactioner
-	ouService     ou.OrganizationUnitServiceInterface
-	entities      projectEntityReader
-	// resourceChecks cover the resources kept outside the entity store, which the delete
-	// transaction cannot see.
-	resourceChecks []ResourceCheck
-	logger         *log.Logger
-	bus            eventbus.EventBusInterface
+	logger        *log.Logger
+	bus           eventbus.EventBusInterface
 	// managed says which projects a control plane deployed, which stay read only here. Nil where
 	// nothing is deployed from one.
 	managed managedresource.StoreInterface
@@ -72,13 +56,10 @@ type projectService struct {
 
 // newProjectService creates a project service.
 func newProjectService(store projectStoreInterface, transactioner providers.Transactioner,
-	ouService ou.OrganizationUnitServiceInterface, entities projectEntityReader,
 	bus eventbus.EventBusInterface) *projectService {
 	return &projectService{
 		store:         store,
 		transactioner: transactioner,
-		ouService:     ouService,
-		entities:      entities,
 		bus:           bus,
 		logger:        log.GetLogger().With(log.String(log.LoggerKeyComponentName, "ProjectService")),
 	}
@@ -110,38 +91,6 @@ func (s *projectService) GetProject(ctx context.Context, id string) (*Project, *
 		return nil, s.mapStoreError(ctx, err, "Failed to get project")
 	}
 	return &project, nil
-}
-
-// ValidateProjectOU checks that a resource scoped to the project is in an organization unit the project
-// includes: the system organization unit, or an organization unit that belongs to the project. It returns
-// ErrorProjectNotFound when the project does not exist, ErrorOUNotInProject when the organization unit is
-// outside the project, and a server error when the system organization unit is not configured or does not
-// exist.
-func (s *projectService) ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError {
-	if _, err := s.store.GetProject(ctx, projectID); err != nil {
-		return s.mapStoreError(ctx, err, "Failed to get project")
-	}
-	systemOUID, svcErr := s.ouService.GetSystemOUID(ctx)
-	if svcErr != nil {
-		return svcErr
-	}
-	if ouID == systemOUID {
-		return nil
-	}
-	if ouID == "" {
-		return &ErrorOUNotInProject
-	}
-	ouProjectID, svcErr := s.ouService.GetOrganizationUnitProjectID(ctx, ouID)
-	if svcErr != nil {
-		if svcErr.Code == ou.ErrorOrganizationUnitNotFound.Code {
-			return &ErrorOUNotInProject
-		}
-		return svcErr
-	}
-	if ouProjectID != projectID {
-		return &ErrorOUNotInProject
-	}
-	return nil
 }
 
 // ProjectNames maps each project's id to the name it is shown by: its display name, or its handle when
@@ -231,12 +180,9 @@ func (s *projectService) updateProject(
 	return &project, nil
 }
 
-// DeleteProject deletes a project. It is refused while an application or agent is still in the project,
-// or while a registered resource check finds resources of another type in it. The application and agent
-// check and the delete run in one transaction in the entity database. The resource checks run before that
-// transaction: their resources are in other databases, which it cannot cover, so a resource created
-// between a check and the delete keeps the ID of the deleted project. Deleting a project that does not
-// exist succeeds.
+// DeleteProject deletes a project. It is refused for a project a control plane deployed. Deleting a project
+// that does not exist succeeds. Nothing here knows which resources of the runtimes carry the project's id,
+// so they are left as they are.
 func (s *projectService) DeleteProject(ctx context.Context, id string) *tidcommon.ServiceError {
 	svcErr := s.deleteProject(ctx, id)
 	// A delete that found nothing to remove succeeds without an event, so no caller can record a
@@ -255,77 +201,23 @@ func (s *projectService) CheckProjectDeletion(ctx context.Context, id string) *t
 	if _, svcErr := s.GetProject(ctx, id); svcErr != nil {
 		return svcErr
 	}
-	if svcErr := s.checkDeletable(ctx, id); svcErr != nil {
-		return svcErr
-	}
-	return s.checkEntities(ctx, id)
+	return s.refuseManaged(ctx, id)
 }
 
 // deleteProject deletes a project without publishing its audit event.
 func (s *projectService) deleteProject(ctx context.Context, id string) *tidcommon.ServiceError {
-	if svcErr := s.checkDeletable(ctx, id); svcErr != nil {
+	if svcErr := s.refuseManaged(ctx, id); svcErr != nil {
 		return svcErr
 	}
-
-	var capturedSvcErr *tidcommon.ServiceError
-	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		if svcErr := s.checkEntities(txCtx, id); svcErr != nil {
-			capturedSvcErr = svcErr
-			return errors.New("project cannot be deleted")
-		}
-		err := s.store.DeleteProject(txCtx, id)
-		if errors.Is(err, errProjectNotFound) {
-			capturedSvcErr = errProjectNotFoundNoop
-		}
-		return err
-	})
-	if capturedSvcErr != nil {
-		return capturedSvcErr
+	err := s.store.DeleteProject(ctx, id)
+	if errors.Is(err, errProjectNotFound) {
+		return errProjectNotFoundNoop
 	}
 	if err != nil {
 		s.logger.Error(ctx, "Failed to delete project", log.Error(err))
 		return &tidcommon.InternalServerError
 	}
 	return nil
-}
-
-// checkDeletable refuses deleting a project a control plane deployed, or one a registered resource
-// check finds resources in. The application and agent check is left to the caller.
-func (s *projectService) checkDeletable(ctx context.Context, id string) *tidcommon.ServiceError {
-	if svcErr := s.refuseManaged(ctx, id); svcErr != nil {
-		return svcErr
-	}
-	for _, check := range s.resourceChecks {
-		hasResources, svcErr := check(ctx, id)
-		if svcErr != nil {
-			s.logger.Error(ctx, "Failed to check the resources of a project", log.String("projectID", id))
-			return &tidcommon.InternalServerError
-		}
-		if hasResources {
-			return &ErrorProjectNotEmpty
-		}
-	}
-	return nil
-}
-
-// checkEntities refuses deleting a project an application or agent is still in.
-func (s *projectService) checkEntities(ctx context.Context, id string) *tidcommon.ServiceError {
-	hasEntities, err := s.entities.ProjectHasEntities(ctx, id)
-	if err != nil {
-		s.logger.Error(ctx, "Failed to check the entities of a project", log.String("projectID", id),
-			log.Error(err))
-		return &tidcommon.InternalServerError
-	}
-	if hasEntities {
-		return &ErrorProjectNotEmpty
-	}
-	return nil
-}
-
-// AddResourceCheck adds a check that refuses to delete a project while resources of one type still
-// belong to it. Checks are added while the server starts, before it serves requests.
-func (s *projectService) AddResourceCheck(check ResourceCheck) {
-	s.resourceChecks = append(s.resourceChecks, check)
 }
 
 // ProjectExists reports whether a project with the given ID exists.

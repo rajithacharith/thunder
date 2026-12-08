@@ -85,7 +85,7 @@ paths:
         section is cleared by setting it to an empty value. Returns the recomputed layers.
 
         A declarative resource that sets a value makes the
-        `session`, `accountAccess`, `notification`, `defaultResourceServer` or `gateway` section
+        `session`, `accountAccess`, `notification` or `defaultResourceServer` section
         read-only (`SCF-1007`), while `flow`, `csp` and `cors` take a write over it. With
         `server_config.store: declarative`, no section can be written (`SCF-1007`), and on a data
         plane neither can one the control plane deployed (`SCF-1006`).
@@ -146,8 +146,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "403":
           description: |
-            The caller may not write server configuration (`SSE-4030`). On a data plane, no token writes it,
-            whatever its permissions: only an import with the management API key does. Declarative resources
+            The caller may not write server configuration (`SSE-4030`). On a data plane, only a token with the root `system` permission writes it, or an import with the management API key. Declarative resources
             set the section, so it can only be changed there (`SCF-1007`). On a data plane, the control plane
             deployed the section, so it can only be changed there (`SCF-1006`).
           content:
@@ -272,8 +271,7 @@ components:
         The value of a configuration section. Its concrete shape is section-specific and may be any
         valid JSON value (object, array, or scalar). See `AccountAccessConfig` for the shape of the
         `accountAccess` section, `NotificationConfig` for the `notification` section,
-        `SessionConfig` for the `session` section and `GatewaySettingsConfig` for the `gateway`
-        section.
+        `SessionConfig` for the `session` section.
 
     SessionConfig:
       type: object
@@ -321,46 +319,6 @@ components:
             How long a session lasts from sign-in, however active it is. `0` is the same as leaving
             it out.
           example: 86400
-
-    GatewaySettingsConfig:
-      type: object
-      description: |
-        The value of the `gateway` section: how a control plane deploys to its gateways, changed
-        without a restart.
-
-        `autoApply` makes each change captured on the control plane deploy to the first gateway
-        of the pipeline (`GET /gateways/pipeline`). Unset, `gateway.auto_apply` in the deployment
-        configuration decides. A declarative `gateway` resource, when present, makes the section
-        read-only, so a `PUT` is rejected with `SCF-1007`.
-
-        `projects` sets, by project id, how each project is synced after a capture. While it holds
-        any entry, each project is synced on its own: a project whose `autoSync` is on (or, unset,
-        inherits `autoApply`) gets the changes the capture made to its own resources, what they need
-        that the gateway lacks, and every shared change the capture made, deployed to its
-        `firstGateway` (unset, the first stage of the pipeline). Shared changes ride with any project's
-        sync, except a change to what only one project's resources need, which goes with that
-        project's sync alone. Without entries, `autoApply` deploys the whole version as before. A `PUT` replaces the
-        whole section; to change one project's entry without losing another written at the same
-        moment, use `PUT /projects/{projectId}/auto-sync` instead.
-
-        The section stays on the control plane: it is not exported, captured into a configuration
-        version or imported, so a gateway never receives it.
-      additionalProperties: false
-      properties:
-        autoApply:
-          type: boolean
-        projects:
-          type: object
-          additionalProperties:
-            type: object
-            additionalProperties: false
-            properties:
-              autoSync:
-                type: boolean
-                description: Deploys the project's changes after a capture. Unset, `autoApply` decides.
-              firstGateway:
-                type: string
-                description: The id of the gateway the project's pipeline starts at.
 
     AccountAccessConfig:
       type: object
@@ -597,7 +555,7 @@ components:
         For a section with a default, `merged` lays the configured value over the default field by
         field: a field it sets wins, and one it leaves out keeps the default. The configured value of a
         section that a declarative resource locks (`session`, `accountAccess`, `notification`,
-        `defaultResourceServer`, `gateway`) is that resource when one sets a value, and otherwise the
+        `defaultResourceServer`) is that resource when one sets a value, and otherwise the
         writable layer. `flow`, `csp` and `cors` lay the writable layer over the declarative one.
       required:
         - readOnly

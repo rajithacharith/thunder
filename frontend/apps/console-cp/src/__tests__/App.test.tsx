@@ -41,28 +41,13 @@ vi.mock('../pages/ProjectHomePage', () => ({
   default: () => <div data-testid="project-home-page" />,
 }));
 
-vi.mock('../pages/OrganizationGatewayPage', () => ({
-  default: ({section = 'overview'}: {section?: string}) => <div data-testid={`gateway-page-${section}`} />,
-}));
-
-vi.mock('../pages/OrganizationExplorerPage', () => ({
-  default: () => <div data-testid="gateway-explorer-page" />,
-}));
-
-vi.mock('../pages/AdministratorsListPage', () => ({
-  default: () => <div data-testid="administrators-list-page" />,
+vi.mock('@thunderid/configure-users/pages/UsersListPage', () => ({
+  default: () => <div data-testid="users-list-page" />,
 }));
 
 vi.mock('@thunderid/configure-gateways', () => ({
   GatewaysListPage: () => <div data-testid="gateways-list-page">Gateways List Page</div>,
   GatewayDetailPage: () => <div data-testid="gateway-detail-page">Gateway Detail Page</div>,
-  DeployPage: () => <div data-testid="deploy-page">Deploy Page</div>,
-  GatewayExplorerPage: () => <div data-testid="gateway-explorer-page">Gateway Explorer Page</div>,
-  GatewayValuesPage: () => <div data-testid="gateway-values-page">Gateway Values Page</div>,
-}));
-
-vi.mock('@thunderid/configure-gateways/components/RuntimeEnvironmentsProvider', () => ({
-  default: ({children}: {children: React.ReactNode}) => children as React.ReactElement,
 }));
 
 vi.mock('@thunderid/configure-gateways/pages/GatewaysListPage', () => ({
@@ -71,18 +56,6 @@ vi.mock('@thunderid/configure-gateways/pages/GatewaysListPage', () => ({
 
 vi.mock('@thunderid/configure-gateways/pages/GatewayDetailPage', () => ({
   default: () => <div data-testid="gateway-detail-page">Gateway Detail Page</div>,
-}));
-
-vi.mock('@thunderid/configure-gateways/pages/DeployPage', () => ({
-  default: () => <div data-testid="deploy-page">Deploy Page</div>,
-}));
-
-vi.mock('@thunderid/configure-gateways/pages/GatewayExplorerPage', () => ({
-  default: () => <div data-testid="gateway-explorer-page">Gateway Explorer Page</div>,
-}));
-
-vi.mock('@thunderid/configure-gateways/pages/GatewayValuesPage', () => ({
-  default: () => <div data-testid="gateway-values-page">Gateway Values Page</div>,
 }));
 
 let mockCan: (resource: string) => boolean = () => true;
@@ -415,8 +388,7 @@ describe('App', () => {
       ['/project/shop/resource-servers/rs-123', 'resource-server-edit-page'],
       ['/project/shop/resource-servers/create', 'create-resource-server-page'],
       ['/project/shop/groups/create', 'create-group-page'],
-      ['/project/shop/users', 'administrators-list-page'],
-      ['/project/shop/deploy/gateways/gw-dev/history', 'gateway-page-history'],
+      ['/project/shop/users', 'users-list-page'],
     ]) {
       window.history.pushState({}, '', path);
       const {unmount} = render(<App />);
@@ -441,22 +413,10 @@ describe('App', () => {
     }
   });
 
-  it("opens each of a gateway's sections at the organization level", async () => {
-    for (const section of ['values', 'endpoints', 'history']) {
-      window.history.pushState({}, '', `/deploy/gateways/gw-dev/${section}`);
-      const {unmount} = render(<App />);
-      expect(await screen.findByTestId(`gateway-page-${section}`)).toBeInTheDocument();
-      unmount();
-    }
-    window.history.pushState({}, '', '/deploy/gateways/gw-dev');
-    render(<App />);
-    expect(await screen.findByTestId('gateway-page-overview')).toBeInTheDocument();
-  });
-
-  it('lists the administrators at /users', async () => {
+  it("lists the default runtime's users at /users", async () => {
     window.history.pushState({}, '', '/users');
     render(<App />);
-    expect(await screen.findByTestId('administrators-list-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('users-list-page')).toBeInTheDocument();
   });
 
   it('loads ResourceServersListPage lazily at /resource-servers', async () => {
@@ -727,28 +687,6 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByTestId('gateway-detail-page')).toBeInTheDocument();
     });
-  });
-
-  it('loads DeployPage lazily at /deploy', async () => {
-    window.history.pushState({}, '', '/deploy');
-    render(<App />);
-    await waitFor(() => {
-      expect(screen.getByTestId('deploy-page')).toBeInTheDocument();
-    });
-  });
-
-  it('loads GatewayExplorerPage lazily at /deploy/gateways/:gatewayId/explore', async () => {
-    window.history.pushState({}, '', '/deploy/gateways/gw-1/explore');
-    render(<App />);
-    await waitFor(() => {
-      expect(screen.getByTestId('gateway-explorer-page')).toBeInTheDocument();
-    });
-  });
-
-  it("opens a gateway's values on its own page at /deploy/gateways/:gatewayId/values", async () => {
-    window.history.pushState({}, '', '/deploy/gateways/gw-1/values');
-    render(<App />);
-    expect(await screen.findByTestId('gateway-page-values')).toBeInTheDocument();
   });
 
   it('loads AgentOnboardPage lazily at /agents/create', async () => {

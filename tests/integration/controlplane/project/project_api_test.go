@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"testing"
 	"time"
 
@@ -43,34 +42,6 @@ type ProjectAPITestSuite struct {
 	// suffix keeps this run's handles apart from leftovers of an interrupted earlier run.
 	suffix   string
 	projects []string
-	ous      []string
-	apps     []string
-	agents   []string
-	flows    []string
-	// resourceServers are the resource servers a test created.
-	resourceServers []string
-	// roles are the roles a test created.
-	roles []string
-	// layouts are the layouts a test created.
-	layouts []string
-	// themes are the themes a test created.
-	themes []string
-	// templates are the email notification templates a test created.
-	templates []string
-	// smsTemplates are the SMS notification templates a test created.
-	smsTemplates []string
-	// presentationDefinitions are the presentation definitions a test created.
-	presentationDefinitions []string
-	// credentialConfigurations are the credential configurations a test created.
-	credentialConfigurations []string
-	// authorizationDetailTypes are the authorization details types a test created.
-	authorizationDetailTypes []string
-	// users are the users a test created.
-	users []string
-	// userTypes are the user types a test created.
-	userTypes []string
-	// groups are the groups a test created.
-	groups []string
 }
 
 func TestProjectAPITestSuite(t *testing.T) {
@@ -81,66 +52,12 @@ func (ts *ProjectAPITestSuite) SetupSuite() {
 	ts.suffix = fmt.Sprintf("%d", time.Now().UnixNano())
 }
 
-// TearDownTest removes what a test created: applications, agents, flows, resource servers, roles, layouts,
-// themes, notification templates, presentation definitions, credential configurations, users, user types
-// and groups first, then organization units, the latest first so that children go before their parents.
+// TearDownTest removes the projects a test created.
 func (ts *ProjectAPITestSuite) TearDownTest() {
-	for _, id := range ts.apps {
-		_ = testutils.DeleteApplication(id)
-	}
-	for _, id := range ts.agents {
-		_ = testutils.DeleteAgent(id)
-	}
-	for _, id := range ts.flows {
-		_ = testutils.DeleteFlow(id)
-	}
-	for _, id := range ts.resourceServers {
-		_ = testutils.DeleteResourceServer(id)
-	}
-	for _, id := range ts.roles {
-		_ = testutils.DeleteRole(id)
-	}
-	for _, id := range ts.layouts {
-		ts.do(http.MethodDelete, "/design/layouts/"+id, "")
-	}
-	for _, id := range ts.themes {
-		ts.do(http.MethodDelete, "/design/themes/"+id, "")
-	}
-	for _, id := range ts.templates {
-		ts.do(http.MethodDelete, templatesPath+"/"+id, "")
-	}
-	for _, id := range ts.smsTemplates {
-		ts.do(http.MethodDelete, smsTemplatesPath+"/"+id, "")
-	}
-	for _, id := range ts.presentationDefinitions {
-		ts.do(http.MethodDelete, definitionsPath+"/"+id, "")
-	}
-	for _, id := range ts.credentialConfigurations {
-		ts.do(http.MethodDelete, configurationsPath+"/"+id, "")
-	}
-	for _, id := range ts.authorizationDetailTypes {
-		ts.do(http.MethodDelete, authorizationDetailTypesPath+"/"+id, "")
-	}
-	for _, id := range ts.users {
-		_ = testutils.DeleteUser(id)
-	}
-	for _, id := range ts.userTypes {
-		_ = testutils.DeleteUserType(id)
-	}
-	for _, id := range ts.groups {
-		_ = testutils.DeleteGroup(id)
-	}
-	for _, id := range slices.Backward(ts.ous) {
-		_ = testutils.DeleteOrganizationUnit(id)
-	}
 	for _, id := range ts.projects {
 		ts.do(http.MethodDelete, "/projects/"+id, "")
 	}
-	ts.projects, ts.ous, ts.apps, ts.agents, ts.flows, ts.resourceServers, ts.roles, ts.layouts =
-		nil, nil, nil, nil, nil, nil, nil, nil
-	ts.themes, ts.templates, ts.smsTemplates, ts.presentationDefinitions, ts.credentialConfigurations =
-		nil, nil, nil, nil, nil
-	ts.users, ts.userTypes, ts.groups, ts.authorizationDetailTypes = nil, nil, nil, nil
+	ts.projects = nil
 }
 
 func (ts *ProjectAPITestSuite) handle(name string) string {
@@ -160,10 +77,6 @@ func (ts *ProjectAPITestSuite) TestCreateProject() {
 	var fetched project
 	ts.Equal(http.StatusOK, ts.getJSON("/projects/"+created.ID, &fetched))
 	ts.Equal(created, fetched)
-
-	// A project no longer creates an organization unit of its own.
-	status, _ := ts.do(http.MethodGet, "/organization-units/tree/"+ts.handle("shop"), "")
-	ts.Equal(http.StatusNotFound, status)
 }
 
 func (ts *ProjectAPITestSuite) TestCreateProjectKeepsSuppliedID() {
@@ -261,20 +174,9 @@ func (ts *ProjectAPITestSuite) TestDeleteProject() {
 	ts.Equal(http.StatusNoContent, status)
 
 	ts.Equal(http.StatusNotFound, ts.getJSON("/projects/"+created.ID, &project{}))
-	_, err := testutils.GetOrganizationUnit(defaultOUID)
-	ts.NoError(err, "deleting a project leaves the default organization unit")
 
 	status, _ = ts.do(http.MethodDelete, "/projects/"+created.ID, "")
 	ts.Equal(http.StatusNoContent, status)
-}
-
-func (ts *ProjectAPITestSuite) TestDefaultOUCannotBeDeleted() {
-	status, body := ts.do(http.MethodDelete, "/organization-units/"+defaultOUID, "")
-
-	ts.Equal(http.StatusBadRequest, status)
-	ts.Equal("OU-1021", codeOf(ts.T(), body))
-	_, err := testutils.GetOrganizationUnit(defaultOUID)
-	ts.NoError(err)
 }
 
 // create posts a project, requires a 201, and records it for cleanup.

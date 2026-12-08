@@ -21,7 +21,7 @@ The control plane Console opens in the **Default** project. The project you work
 - **Switch projects**: select another project from the **Project** list in the header. The Console stays on the same page, such as **Applications**, in the project you select.
 - **Leave the project**: click **Clear project selection** beside the **Project** list to open the projects list. With no project open, click **Select project** in the header to open one.
 
-Inside a project, the sidebar shows the project's **Overview** and **Deployment pipeline**, followed by its resources under **Build**, **Identities**, and **Customize**. Outside a project, the sidebar shows **Projects**, **Administrators**, and **Deployment**, and lists the resources that are not in any project under **Shared by all projects**.
+Inside a project, the sidebar shows the project's **Overview**, followed by the resources of the selected runtime under **Build**, **Identities**, and **Customize**. Outside a project, the sidebar shows **Overview**, **Projects**, and **Runtimes**, and lists the resources of the selected runtime.
 
 ## Create a Project
 
@@ -100,18 +100,7 @@ curl -kL -X DELETE "https://localhost:8095/projects/<project-id>" \
   -H 'Authorization: Bearer <access-token>'
 ```
 
-A project that still holds resources cannot be deleted. The request fails with `409` (`PRJ-1013`) while the project has any of these:
-
-- Applications, agents, or users
-- Groups or roles
-- Organization units
-- Resource servers
-- Flows, themes, or layouts
-- Notification templates
-- Intents
-- Credential configurations or presentation definitions
-
-Delete these resources or move them to another project first. A resource defined in a declarative resource file cannot be deleted or moved through the API, so remove it from the file or change its `projectId` there, and restart the server. See each resource's guide, for example [Organization Units in Projects](../organization-units/manage-organization-units.mdx#organization-units-in-projects).
+The control plane holds the project, not what a runtime keeps in it, so deleting a project does not look at the runtimes. Their resources keep the project's ID, and a resource still carrying it is listed under no project. Delete or move those resources on the runtime first when that matters.
 
 ## Use the MCP Server
 
@@ -161,11 +150,9 @@ The project APIs and MCP tools accept the root `system` permission or a project 
 | `PRJ-1009` | `400` | `offset` is negative or not an integer. |
 | `PRJ-1011` | `400` | The handle is missing, longer than 100 characters, or has characters other than lowercase letters, numbers, hyphens, and underscores. |
 | `PRJ-1012` | `409` | Another project already has the handle. |
-| `PRJ-1013` | `409` | The project still holds resources that block a delete. |
 | `PRJ-1014` | `403` | A control plane deployed the project, so it can change only there. |
 
 ## Next Steps
 
 - [Projects](../../key-concepts/projects.mdx)
 - [Scope Applications to a Project](../applications/manage-applications.mdx#scope-applications-to-a-project)
-- [Deploy One Project](../declarative-configurations/configuration-versions.mdx#deploy-one-project)

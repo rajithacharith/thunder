@@ -109,6 +109,9 @@ type EngineContext struct {
 	// from the caller's token or the administrator's subject input. Persisted with the context and shared by
 	// every call frame; executors read it, never write it.
 	boundSubject string
+	// boundProject is the project an administrator's onboarding flow was started for, taken at the start from the
+	// projectId input. Persisted with the context; executors read it, never write it.
+	boundProject string
 	// authority is what a flow that acts for its caller runs with. Persisted with the context; executors never
 	// see it.
 	authority *flowAuthority
@@ -476,6 +479,7 @@ type flowContextContent struct {
 	PromptInputs          *string `json:"promptInputs,omitempty"`
 	PromptNodeID          *string `json:"promptNodeId,omitempty"`
 	BoundSubject          string  `json:"boundSubject,omitempty"`
+	BoundProject          string  `json:"boundProject,omitempty"`
 	// RequestedInputs is the identifiers a request continuing the flow may carry. Absent when it is not limited.
 	RequestedInputs *[]string `json:"requestedInputs,omitempty"`
 
@@ -692,6 +696,7 @@ func (f *FlowContextDB) ToEngineContext(ctx context.Context,
 		CurrentPromptInputs:   promptInputs,
 		CurrentPromptNodeID:   promptNodeID,
 		boundSubject:          content.BoundSubject,
+		boundProject:          content.BoundProject,
 		authority:             content.Authority,
 		expiresAt:             f.ExpiryTime,
 	}
@@ -888,6 +893,7 @@ func (f *FlowContextDB) FromEngineContext(ctx EngineContext) error {
 		PromptInputs:          promptInputsStr,
 		PromptNodeID:          promptNodeIDStr,
 		BoundSubject:          ctx.boundSubject,
+		BoundProject:          ctx.boundProject,
 		Authority:             ctx.authority,
 		RequestedInputs:       requestedInputs,
 	}

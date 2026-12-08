@@ -337,6 +337,23 @@ export interface DeployConfig {
 }
 
 /**
+ * How a Control Plane console reaches a gateway's management API.
+ *
+ * @public
+ */
+export interface GatewaysConfig {
+  /**
+   * Where the console calls a gateway's management API, from the browser, with `{id}` standing for the gateway's
+   * id, such as `https://proxy.example.com/{id}`. Use it to put a reverse proxy of your own in front of gateways
+   * the browser cannot reach. Unset, the console calls the gateway's own base URL. Either way the gateway must
+   * allow the console's origin in its `cors` server configuration, and its certificate must be trusted by the
+   * browser.
+   * @example "https://proxy.example.com/{id}"
+   */
+  url_template?: string;
+}
+
+/**
  * Administrators configuration for a Control Plane console.
  *
  * @public
@@ -416,6 +433,9 @@ export interface ProductConfig {
 
   /** Optional administrators configuration, such as the roles a new administrator is given. */
   administrators?: AdministratorsConfig;
+
+  /** Optional gateways configuration, such as whether the console calls a gateway directly. */
+  gateways?: GatewaysConfig;
 }
 
 /**

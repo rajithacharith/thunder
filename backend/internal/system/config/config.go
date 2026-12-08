@@ -397,7 +397,7 @@ type GatewayConfig struct {
 	//
 	// It is a pointer so that an explicit zero is honored. The config merge only takes a
 	// user-supplied primitive when it is non-zero, so a plain int could not tell `max_gateways: 0`,
-	// meaning administer none, from an omitted field, and the default of one would win either way.
+	// meaning administer none, from an omitted field, and the default of five would win either way.
 	MaxGateways *int `yaml:"max_gateways" json:"max_gateways"`
 	// MaxVersions bounds how many captured configuration versions a deployment keeps. Capturing one
 	// beyond it removes the oldest, except a version some gateway holds or could be reverted to.

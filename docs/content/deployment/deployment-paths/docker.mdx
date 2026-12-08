@@ -130,13 +130,13 @@ The quickstart image, `ghcr.io/thunder-id/thunderid`, runs a Control Plane, the 
 docker compose -f install/quick-start-cp/docker-compose.yml up
 ```
 
-The first start runs setup, then starts all three. Set `ADMIN_PASSWORD` and `SERVICE_DESK_PASSWORD` in the environment to choose the passwords. Any password you leave unset is generated and printed in the container log.
+The first start runs setup, then starts both. Set `ADMIN_PASSWORD` in the environment to choose the admin password. If you leave it unset, one is generated and printed in the container log. The same `admin` account signs into the Control Plane console and the Data Plane Admin Console.
 
 | Endpoint | URL |
 |----------|-----|
 | Control Plane console | `https://localhost:8095/console` |
 | Data Plane Admin Console | `https://localhost:8090/console` |
-| Control Plane sign-in (auth-dp) | `https://localhost:8091` |
+| Control Plane sign-in (Data Plane Gate) | `https://localhost:8090/gate` |
 
 State is kept in the `thunderid-quickstart` volume. Remove the volume to start over, and after upgrading the image.
 

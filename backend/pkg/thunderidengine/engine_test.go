@@ -333,17 +333,21 @@ func (suite *EngineTestSuite) TestJOSEConfig() {
 			Leeway:         30,
 		},
 		serverConfig: engineconfig.ServerConfig{
-			SecurityConfig: engineconfig.SecurityConfig{JWKSCacheTTL: 120},
+			SecurityConfig: engineconfig.SecurityConfig{
+				JWKSCacheTTL:  120,
+				TrustedIssuer: engineconfig.TrustedIssuerConfig{CACertFile: "/etc/issuer-ca.pem"},
+			},
 		},
 	}
 
 	expected := joseconfig.Config{
-		Issuer:         "https://auth.example.com",
-		ValidityPeriod: 3600,
-		Audience:       "https://api.example.com",
-		PreferredKeyID: "key-1",
-		Leeway:         30,
-		JWKSCacheTTL:   120 * time.Second,
+		Issuer:                  "https://auth.example.com",
+		ValidityPeriod:          3600,
+		Audience:                "https://api.example.com",
+		PreferredKeyID:          "key-1",
+		Leeway:                  30,
+		JWKSCacheTTL:            120 * time.Second,
+		TrustedIssuerCACertFile: "/etc/issuer-ca.pem",
 	}
 	assert.Equal(suite.T(), expected, ctx.joseConfig())
 }

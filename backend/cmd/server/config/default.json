@@ -19,6 +19,7 @@
         "issuer": "",
         "jwks_url": "",
         "audience": "",
+        "ca_cert_file": "",
         "required_claims": [],
         "user_id_claim": "sub",
         "user_lookup": {
@@ -500,7 +501,7 @@
     }
   },
   "gateway": {
-    "max_gateways": 1,
+    "max_gateways": 5,
     "max_versions": 3,
     "auto_apply": false,
     "allow_private_addresses": false,

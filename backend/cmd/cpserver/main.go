@@ -29,7 +29,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/thunder-id/thunderid/internal/gateway"
 	"github.com/thunder-id/thunderid/internal/system/mcp"
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
@@ -98,8 +97,7 @@ func main() {
 	}
 
 	// Register the services.
-	jwtService, runtimeCryptoSvc, importService, mcpServer, gatewayStopper := registerServices(mux, cacheManager,
-		auditBus)
+	jwtService, runtimeCryptoSvc, importService, mcpServer := registerServices(mux, cacheManager, auditBus)
 
 	// When invoked as the bootstrap one-shot (`cpserver bootstrap`), create the
 	// default resources in-process and exit without starting the HTTP server.
@@ -166,7 +164,7 @@ func main() {
 	// Wait for shutdown signal
 	<-sigChan
 	logger.Info(ctx, "Shutting down server...")
-	gracefulShutdown(ctx, logger, server, cacheManager, revocationSyncer, gatewayStopper, auditStopper)
+	gracefulShutdown(ctx, logger, server, cacheManager, revocationSyncer, auditStopper)
 }
 
 // initSystemPermissions activates the Control Plane's permissions: the system root and its children.
@@ -274,10 +272,7 @@ func accessLogExcludePaths(configured []string) []string {
 // createHTTPServer creates and configures an HTTP server with common settings.
 func createHTTPServer(ctx context.Context, logger *log.Logger, cfg *config.Config, mux *http.ServeMux,
 	jwtService jwt.JWTServiceInterface, revocationEnforcer revocationcache.EnforcerInterface) *http.Server {
-	// A successful change to the configuration is captured as the current version once it is answered,
-	// for the user the security middleware authenticated.
-	securityMiddleware := createSecurityMiddleware(ctx, logger, cfg, changeCapture.Middleware(mux), jwtService,
-		revocationEnforcer)
+	securityMiddleware := createSecurityMiddleware(ctx, logger, cfg, mux, jwtService, revocationEnforcer)
 
 	// Build the middleware chain with proper execution order.
 	// Request flow: CorrelationID (outermost) -> RequestMetadata -> Client -> SecurityHeaders -> AccessLog ->
@@ -360,7 +355,6 @@ func gracefulShutdown(
 	server *http.Server,
 	cacheManager cache.CacheManagerInterface,
 	revocationSyncer revocationcache.Syncer,
-	gatewayStopper gateway.StopperInterface,
 	auditStopper eventbus.StopperInterface,
 ) {
 	ctx, cancel := context.WithTimeout(ctx, shutdownTimeout)
@@ -373,17 +367,8 @@ func gracefulShutdown(
 		logger.Debug(ctx, "HTTP server shutdown completed")
 	}
 
-	// A change made just before the stop is still waiting for its capture; capture it while the
-	// stores are still open.
-	changeCapture.Flush(ctx)
-
 	// Stop the token-revocation cache syncer.
 	revocationSyncer.Stop()
-
-	// Stop the sweeps of gateways' stores that applies started, before the database closes under them.
-	if gatewayStopper != nil {
-		gatewayStopper.Stop()
-	}
 
 	// Stop audit once the HTTP server has stopped, so the last requests are still written.
 	auditStopper.Stop()

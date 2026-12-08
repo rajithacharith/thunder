@@ -17,8 +17,8 @@ const (
 	// Auto picks the quickstart when the release ships one, and the Data Plane otherwise, which is
 	// the only distribution a 1.x release has.
 	Auto Plane = ""
-	// Quickstart runs a Control Plane, the Data Plane it manages, and the auth-dp the Control Plane
-	// console signs in through.
+	// Quickstart runs a Control Plane and the Data Plane it manages, which the Control Plane console
+	// also signs in through.
 	Quickstart Plane = "quickstart"
 	// Data is the Data Plane on its own.
 	Data Plane = "dp"

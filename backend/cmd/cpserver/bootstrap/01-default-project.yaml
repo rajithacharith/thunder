@@ -1,0 +1,8 @@
+# The default project. A Control Plane keeps only its projects and the registry of the runtimes it
+# knows about, so this is the one resource it creates by default. What a project holds lives in the
+# runtimes, whose resources carry the project's ID.
+resource_type: project
+id: 01900000-0000-7000-8000-000000000002
+handle: default
+displayName: Default
+description: Default project

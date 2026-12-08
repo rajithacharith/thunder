@@ -105,6 +105,13 @@ window.__THUNDERID_RUNTIME_CONFIG__ = {
   //   manage_environments_url: 'https://platform.example.com/environments',
   // },
 
+  // Optional, Control Plane console only: where the console calls a gateway's management API, from the browser,
+  // with {id} standing for the gateway's id. Unset, it calls the gateway's own base URL. Set it to put a reverse
+  // proxy of your own in front of gateways the browser cannot reach. Either way the gateway must allow this
+  // console's origin in its `cors` server configuration, its certificate must be trusted by the browser, and this
+  // console's Content-Security-Policy connect-src must allow the address.
+  // gateways: {url_template: 'https://proxy.example.com/{id}'},
+
   // Optional, Control Plane console only: the roles a user added outside any project is given. A packaged
   // Control Plane sets it to the bootstrap's Administrator role.
   // administrators: {

@@ -149,7 +149,6 @@ $BACKEND_BASE_DIR = "backend"
 $BACKEND_DIR = Join-Path $BACKEND_BASE_DIR "cmd/server"
 $REPOSITORY_DB_DIR = Join-Path $BACKEND_DIR "database"
 # Bootstrap resources layered onto the quickstart pack's planes, one directory per plane
-# (dp-cp is layered onto both the managed Data Plane and the Control Plane).
 $QUICKSTART_DIR = "quickstart"
 $QUICKSTART_BOOTSTRAP_DIR = Join-Path $QUICKSTART_DIR "bootstrap"
 $CPSERVER_DIR = Join-Path $BACKEND_BASE_DIR "cmd/cpserver"
@@ -186,7 +185,6 @@ $QUICKSTART_BUNDLE_STAGE_DIR = Join-Path $FRONTEND_CONSOLE_APP_SOURCE_DIR "src/d
 $GATE_APP_DEFAULT_PORT = 5190
 $CONSOLE_APP_DEFAULT_PORT = 5191
 $ADMIN_CONSOLE_APP_DEFAULT_PORT = 5192
-$QUICKSTART_AUTH_DP_PORT = 8091
 $QUICKSTART_DP_PORT = 8090
 $QUICKSTART_CP_PORT = 8095
 $DOCS_DEFAULT_PORT = 3000
@@ -846,8 +844,8 @@ function Package {
 }
 
 # Prepare-Cp-Backend-For-Packaging mirrors Prepare-Backend-For-Packaging for the Control Plane
-# binary. It reuses the data-plane's bootstrap resources: every resource type they declare is
-# wired into cpserver's own registerServices, so the same content imports cleanly there too.
+# binary. The Control Plane has bootstrap resources of its own: it keeps only projects and the
+# runtimes it knows about, so the data plane's default resources do not apply to it.
 function Prepare-Cp-Backend-For-Packaging {
     Write-Host "================================================================"
     Write-Host "Copying Control Plane backend artifacts..."
@@ -881,9 +879,7 @@ function Prepare-Cp-Backend-For-Packaging {
     New-Item -Path $secrets_dir -ItemType Directory -Force | Out-Null
 
     Write-Host "Copying bootstrap scripts..."
-    Copy-Item -Path (Join-Path $BACKEND_DIR "bootstrap") -Destination $package_folder -Recurse -Force
-    # Never ship the dev-only CORS seed that Run stages into the source bootstrap dir.
-    Remove-Item -Path (Join-Path $package_folder "bootstrap/03-dev-server-configurations.yaml") -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path (Join-Path $CPSERVER_DIR "bootstrap") -Destination $package_folder -Recurse -Force
     # Ship the Control Plane resource server for the identity provider that signs operators into the
     # Control Plane. It sits outside bootstrap/ because the Control Plane must not import it.
     Copy-Item -Path (Join-Path $CPSERVER_DIR "idp-bootstrap") -Destination $package_folder -Recurse -Force
@@ -1023,41 +1019,6 @@ function Remove-ConsoleApplication {
     Write-QuickstartFile -Path $path -Content (($kept -join "") )
 }
 
-# Set-QuickstartServiceDeskAdmin makes a plane's default resources create the quickstart's
-# Service Desk Admin instead of the default admin: an account authored on the Control Plane and
-# synced to the Data Plane, where it signs into the Admin Console. It is applied to the Control
-# Plane and the Data Plane alike, so the Data Plane holds the account from the start and the
-# Control Plane's copy, the same resource under the same ID, arrives on the first sync unchanged.
-#
-# The account gets a group and role of its own, under IDs of their own. auth-dp keeps the default
-# admin, group and role (the operator who signs into the Control Plane console), and the Control
-# Plane never holds that user, so nothing here shares an ID with it. The email follows the username
-# the pack is started with.
-function Set-QuickstartServiceDeskAdmin {
-    param([string]$PlaneDir)
-
-    $path = Join-Path $PlaneDir "bootstrap/01-default-resources.yaml"
-    $text = Read-QuickstartFile $path
-    $edits = @(
-        @('01900000-0000-7000-8000-000000000030', '01900000-0000-7000-8000-0000000000f3'),
-        @('01900000-0000-7000-8000-000000000040', '01900000-0000-7000-8000-0000000000f4'),
-        @('01900000-0000-7000-8000-000000000050', '01900000-0000-7000-8000-0000000000f5')
-    )
-    foreach ($edit in $edits) { $text = $text.Replace($edit[0], $edit[1]) }
-    $lineEdits = @(
-        @('(?m)^name: Administrators$', 'name: Service Desk Administrators'),
-        @('(?m)^name: Administrator$', 'name: Service Desk Administrator'),
-        @('(?m)^description: System administrators group$', 'description: Administrators of the service desk'),
-        @('(?m)^description: System administrator role with full permissions$', 'description: Service desk administrator role with full permissions'),
-        @('(?m)^  email: admin@example.com$', '  email: "{{ .ADMIN_USERNAME }}@example.com"'),
-        @('(?m)^  name: Administrator$', '  name: Service Desk Admin'),
-        @('(?m)^  given_name: Admin$', '  given_name: Service Desk'),
-        @('(?m)^  family_name: User$', '  family_name: Admin')
-    )
-    foreach ($edit in $lineEdits) { $text = [regex]::Replace($text, $edit[0], $edit[1].Replace('$', '$$')) }
-    Write-QuickstartFile -Path $path -Content $text
-}
-
 # Assert-QuickstartPatch fails the build when a quickstart patch did not land. Each patch silently
 # does nothing when its anchor is missing, which would otherwise ship a pack that cannot sign in.
 function Assert-QuickstartPatch {
@@ -1068,18 +1029,16 @@ function Assert-QuickstartPatch {
     }
 }
 
-# Package-Quickstart nests a full auth-only DP pack, a full managed DP pack, and a full CP pack
-# under one folder, pre-wired together: the CP copy's bootstrap gains one extra resource that
-# registers the managed DP as a gateway with a key quickstart/setup.ps1 generates (which also makes
-# the managed DP trust that key's digest), and the CP copy authenticates against auth-dp instead. Assumes
+# Package-Quickstart nests a full managed DP pack and a full CP pack under one folder, pre-wired
+# together: the CP copy's bootstrap gains one extra resource that registers the managed DP as a
+# gateway with a key quickstart/setup.ps1 generates (which also makes the managed DP trust that
+# key's digest), and the CP copy trusts the managed DP as the issuer of its operators' tokens. Assumes
 # Build-Backend and Build-CpBackend already ran (their binaries are read from $BUILD_DIR, which
 # neither deletes before this can run in the same invocation).
 #
-# The quickstart runs three deployments, not two: the Control Plane's own sign-in is kept
-# separate from the Data Plane it manages, so logging into the Control Plane never depends on
-# the one deployment it also pushes applications/connections/roles/flows to. auth-dp is a
-# second, otherwise-ordinary Data Plane build whose only job is backing that sign-in; dp remains
-# the "managed" one the gateway bootstrap registers and the push dispatcher targets.
+# The quickstart runs two deployments: a Control Plane and the Data Plane it manages. The Data Plane
+# also signs operators into the Control Plane's console, so the Control Plane trusts it as its
+# issuer. The gateway bootstrap registers it and the push dispatcher targets it.
 function Package-Quickstart {
     Write-Host "================================================================"
     Write-Host "Packaging quickstart (Control Plane + Data Plane) distribution..."
@@ -1087,24 +1046,18 @@ function Package-Quickstart {
     # A staging directory left behind by an interrupted previous run must not bleed into this one.
     $quickstart_dir = Join-Path $DIST_DIR $QUICKSTART_PRODUCT_FOLDER
     Remove-Item -Path $quickstart_dir -Recurse -Force -ErrorAction SilentlyContinue
-    $auth_dp_dir = Join-Path $quickstart_dir "auth-dp"
     $dp_dir = Join-Path $quickstart_dir "dp"
     $cp_dir = Join-Path $quickstart_dir "cp"
-    foreach ($dir in @($auth_dp_dir, $dp_dir, $cp_dir)) {
+    foreach ($dir in @($dp_dir, $cp_dir)) {
         New-Item -Path $dir -ItemType Directory -Force | Out-Null
     }
 
     # Reuse the existing per-plane packaging functions verbatim, by pointing the product-folder
-    # globals they read at the quickstart's nested auth-dp/, dp/ and cp/ subfolders instead of
-    # their own top-level folders, then restoring them. auth-dp and dp are both ordinary Data
-    # Plane builds, so the same DP packaging functions run twice, once per folder.
+    # globals they read at the quickstart's nested dp/ and cp/ subfolders instead of their own
+    # top-level folders, then restoring them.
     $saved_dp_folder = $script:PRODUCT_FOLDER
     $saved_cp_folder = $script:CP_PRODUCT_FOLDER
     try {
-        $script:PRODUCT_FOLDER = "$QUICKSTART_PRODUCT_FOLDER/auth-dp"
-        Prepare-Frontend-For-Packaging
-        Prepare-Backend-For-Packaging
-
         $script:PRODUCT_FOLDER = "$QUICKSTART_PRODUCT_FOLDER/dp"
         Prepare-Frontend-For-Packaging
         Prepare-Backend-For-Packaging
@@ -1123,15 +1076,11 @@ function Package-Quickstart {
     # supporting files. Only setup and start at the top of the pack are invoked directly, but they
     # run these per-plane scripts in turn.
     if ($GO_OS -eq "windows") {
-        foreach ($dir in @($auth_dp_dir, $dp_dir)) {
-            Copy-Item -Path "start.ps1", "setup.ps1" -Destination $dir -Force
-        }
+        Copy-Item -Path "start.ps1", "setup.ps1" -Destination $dp_dir -Force
         Copy-Item -Path "start-cp.ps1", "setup-cp.ps1" -Destination $cp_dir -Force
     }
     else {
-        foreach ($dir in @($auth_dp_dir, $dp_dir)) {
-            Copy-Item -Path "start.sh", "setup.sh" -Destination $dir -Force
-        }
+        Copy-Item -Path "start.sh", "setup.sh" -Destination $dp_dir -Force
         Copy-Item -Path "start-cp.sh", "setup-cp.sh" -Destination $cp_dir -Force
     }
 
@@ -1139,65 +1088,44 @@ function Package-Quickstart {
     # CP pack must never see it, since there is no known DP to point at there.
     Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "cp/*.yaml") -Destination (Join-Path $cp_dir "bootstrap") -Force
 
-    # Layer the quickstart-only CORS allowlist onto auth-dp alone: it is the one the Control
-    # Plane's console calls directly from the browser. The managed dp is never called from the
-    # Control Plane's browser session, so it needs no such allowlist.
-    Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "auth-dp/*.yaml") -Destination (Join-Path $auth_dp_dir "bootstrap") -Force
+    # Layer the quickstart-only resources onto the managed dp alone: the CORS allowance the Control
+    # Plane's console needs to call it from the browser, the Data Plane's own Admin Console
+    # application, the Control Plane console's OAuth2 client, and the role that grants the default
+    # Administrators group (the admin account) the Control Plane's system root. The Control Plane's
+    # console asks for a token for the Control Plane's own URL (the RFC 8707 "resource" parameter),
+    # and the dp refuses a resource no resource server is registered for, so it also imports the
+    # Control Plane resource server, which is identified by that URL and declares the permissions
+    # the Control Plane enforces. The Control Plane holds none of this: it keeps only its project and
+    # the registry of the runtime.
+    Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "dp/*.yaml") -Destination (Join-Path $dp_dir "bootstrap") -Force
+    Copy-Item -Path (Join-Path $CPSERVER_DIR "idp-bootstrap/*.yaml") -Destination (Join-Path $dp_dir "bootstrap") -Force
 
-    # No plane in this pack uses the default CONSOLE application: auth-dp only signs operators
-    # into the Control Plane's console, so it carries just that console's own client and serves no
-    # console UI; the Control Plane's console signs in through auth-dp; and the managed dp's admin
-    # console has its own ADMIN_CONSOLE client. It is dropped from every bootstrap.
-    Remove-ConsoleApplication -PlaneDir $auth_dp_dir
+    # No plane in this pack uses the default CONSOLE application: the Control Plane's console has its
+    # own client on the dp, and the managed dp's admin console has its own ADMIN_CONSOLE client. It
+    # is dropped from the dp's bootstrap.
     Remove-ConsoleApplication -PlaneDir $dp_dir
-    Remove-ConsoleApplication -PlaneDir $cp_dir
-
-    Set-QuickstartServiceDeskAdmin -PlaneDir $dp_dir
-    Set-QuickstartServiceDeskAdmin -PlaneDir $cp_dir
-
-    # The Control Plane's console signs in through auth-dp as a trusted issuer, and asks for a token
-    # for the Control Plane's own URL (the RFC 8707 "resource" parameter). auth-dp refuses a resource
-    # no resource server is registered for, so it imports the Control Plane resource server, which
-    # is identified by that URL and declares the permissions the Control Plane enforces. The
-    # quickstart's 05-quickstart-cp-administrator.yaml grants its system root to the admin group.
-    Copy-Item -Path (Join-Path $CPSERVER_DIR "idp-bootstrap/*.yaml") -Destination (Join-Path $auth_dp_dir "bootstrap") -Force
-    Remove-Item -Path (Join-Path $auth_dp_dir $CONSOLE_APP_DIST_DIR) -Recurse -Force -ErrorAction SilentlyContinue
-
-    # Layer the Data Plane's own admin console application onto the managed dp and the cp. It is
-    # the same resource, with the same fixed ID, on both: the cp is where it is administered and
-    # synced from, and the dp needs it to exist before the first sync so its console can sign in.
-    Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "dp-cp/*.yaml") -Destination (Join-Path $dp_dir "bootstrap") -Force
-    Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "dp-cp/*.yaml") -Destination (Join-Path $cp_dir "bootstrap") -Force
 
     # The managed dp's admin console signs in with its own ADMIN_CONSOLE client rather than the
-    # CONSOLE one every other copy of this app (auth-dp, a standalone Data Plane) uses.
+    # CONSOLE one every other copy of this app (a standalone Data Plane) uses.
     $dp_console_config = Join-Path $dp_dir "$CONSOLE_APP_DIST_DIR/config.js"
     Write-QuickstartFile -Path $dp_console_config -Content ((Read-QuickstartFile $dp_console_config).Replace(
             "client_id: 'CONSOLE'", "client_id: 'ADMIN_CONSOLE'"))
 
-    # The Control Plane's console gives the administrators it creates the Administrator role, which
-    # Set-QuickstartServiceDeskAdmin above moved to the Service Desk Administrator role's ID.
-    $cp_console_config = Join-Path $cp_dir "$CONSOLE_APP_DIST_DIR/config.js"
-    Write-QuickstartFile -Path $cp_console_config -Content ((Read-QuickstartFile $cp_console_config).Replace(
-            '01900000-0000-7000-8000-000000000050', '01900000-0000-7000-8000-0000000000f5'))
-
-    # auth-dp runs on its own port, distinct from the managed dp it shares a generated certificate
-    # and signing keys with (see quickstart/setup.ps1). Patched into this copy of deployment.yaml
-    # only; the checked-in source is never touched, and the managed dp keeps the default port.
-    $auth_dp_deployment = Join-Path $auth_dp_dir "deployment.yaml"
-    Write-QuickstartFile -Path $auth_dp_deployment -Content ([regex]::Replace(
-            (Read-QuickstartFile $auth_dp_deployment), '(?m)^  port: 8090$', "  port: $QUICKSTART_AUTH_DP_PORT"))
-
-    # The CP issues no tokens of its own; it validates a caller's bearer token by comparing its
-    # iss claim to its own configured jwt.issuer, then verifying the signature with its own
-    # loaded signing keys. Since the CP and auth-dp here share one signing key and auth-dp is what
-    # actually issues the Control Plane's tokens, the CP's copy of deployment.yaml is patched to
-    # claim auth-dp's issuer as its own.
-    Add-QuickstartLine -Path (Join-Path $cp_dir "deployment.yaml") -Pattern '^jwt:' `
-        -Lines "    issuer: `"https://localhost:$QUICKSTART_AUTH_DP_PORT`""
+    # The CP issues no tokens of its own. It trusts the managed dp as the issuer of its operators'
+    # tokens, and accepts only a token issued for the Control Plane's own URL: the dp also issues
+    # tokens for its own consoles, carrying the system scope, which must not open the Control Plane.
+    # The dp serves the certificate this pack shares across planes, so that certificate is the
+    # authority its keys are fetched against. Inserted right under the cp's existing
+    # server.security block.
+    Add-QuickstartLine -Path (Join-Path $cp_dir "deployment.yaml") -Pattern '^  security:\s*$' -Lines @(
+        "    trusted_issuer:",
+        "      issuer: `"https://localhost:$QUICKSTART_DP_PORT`"",
+        "      jwks_url: `"https://localhost:$QUICKSTART_DP_PORT/oauth2/jwks`"",
+        "      audience: `"https://localhost:$QUICKSTART_CP_PORT`"",
+        "      ca_cert_file: `"config/certs/server.cert`"")
 
     # The CP Console has no login of its own to redirect to, so its config.js is patched, in this
-    # copy only, with a trusted_issuer block naming auth-dp: the console SDK then sends the actual
+    # copy only, with a trusted_issuer block naming the managed Data Plane: the console SDK then sends the actual
     # /oauth2/authorize and /oauth2/token calls there, while every management-API call it makes is
     # repointed back to wherever the console itself is served from. Inserted right before the
     # file's closing "};" so it lands inside the top-level config object. The same block adds
@@ -1206,7 +1134,7 @@ function Package-Quickstart {
     Add-QuickstartLine -Path (Join-Path $cp_dir "$CONSOLE_APP_DIST_DIR/config.js") -Pattern '^};$' -Before -Lines @(
         "  trusted_issuer: {",
         "    hostname: `"localhost`",",
-        "    port: $QUICKSTART_AUTH_DP_PORT,",
+        "    port: $QUICKSTART_DP_PORT,",
         "    http_only: false,",
         "    client_id: `"CP_CONSOLE`",",
         "  },",
@@ -1215,27 +1143,26 @@ function Package-Quickstart {
         "    port: $QUICKSTART_DP_PORT,",
         "  },")
 
-    # The browser enforces the CP's own Content-Security-Policy, not auth-dp's, on every fetch the
-    # console page makes, including the cross-origin token exchange the trusted_issuer config above
-    # sends to auth-dp. The shared csp.yaml's default connect-src only allows the page's own origin
-    # plus thunderid.dev. Patched into this copy only, right after the one other allowed entry.
+    # The browser enforces the CP's own Content-Security-Policy on every fetch the console page makes,
+    # including the cross-origin token exchange the trusted_issuer config above sends to the managed
+    # dp, and the console's direct access to a gateway. The shared csp.yaml's default connect-src
+    # only allows the page's own origin plus thunderid.dev. Patched into this copy only, right after
+    # the one other allowed entry.
     Add-QuickstartLine -Path (Join-Path $cp_dir "config/resources/server_configs/csp.yaml") `
-        -Pattern '"https://thunderid\.dev"' -Lines "          - `"https://localhost:$QUICKSTART_AUTH_DP_PORT`""
+        -Pattern '"https://thunderid\.dev"' -Lines "          - `"https://localhost:$QUICKSTART_DP_PORT`""
 
-    # Turns on zero-touch propagation for this pack alone: a write on the Control Plane console
-    # automatically captures a configuration version and applies it to the managed Data Plane.
-    # Off everywhere else (gateway.auto_apply defaults to false). allow_private_addresses lets the
-    # Control Plane register and reach the managed Data Plane on localhost, which it refuses by
-    # default. CP's deployment.yaml has no existing "gateway:" block, so this is a plain append.
+    # allow_private_addresses lets the Control Plane register the managed Data Plane on localhost,
+    # which it refuses by default. CP's deployment.yaml has no existing "gateway:" block, so this is a
+    # plain append.
     $cp_deployment = Join-Path $cp_dir "deployment.yaml"
     Write-QuickstartFile -Path $cp_deployment -Content (
-        (Read-QuickstartFile $cp_deployment).TrimEnd("`n") + "`n`ngateway:`n  auto_apply: true`n  allow_private_addresses: true`n")
+        (Read-QuickstartFile $cp_deployment).TrimEnd("`n") + "`n`ngateway:`n  allow_private_addresses: true`n")
 
     # The pack runs every plane, and whatever a user tries with it (a local mail catcher, a mock SMS
     # gateway, an identity provider or HTTP request target on localhost), on one host, so it turns off
     # the block on private addresses that every other deployment keeps on (server.allow_private_addresses
     # defaults to false). Inserted under each plane's existing server section.
-    foreach ($plane_dir in @($auth_dp_dir, $dp_dir, $cp_dir)) {
+    foreach ($plane_dir in @($dp_dir, $cp_dir)) {
         $plane_deployment = Join-Path $plane_dir "deployment.yaml"
         Add-QuickstartLine -Path $plane_deployment -Pattern '^server:\s*$' -Lines "  allow_private_addresses: true"
         # The control plane's gateway section has the same line, so the check is that it sits under
@@ -1243,17 +1170,13 @@ function Package-Quickstart {
         Assert-QuickstartPatch $plane_deployment "server:`n  allow_private_addresses: true"
     }
 
-    Assert-QuickstartPatch (Join-Path $auth_dp_dir "bootstrap/control-plane-resource-server.yaml") "identifier: https://localhost:$QUICKSTART_CP_PORT"
-    Assert-QuickstartPatch (Join-Path $auth_dp_dir "deployment.yaml") "port: $QUICKSTART_AUTH_DP_PORT"
-    Assert-QuickstartPatch (Join-Path $dp_dir "bootstrap/01-default-resources.yaml") "Service Desk Administrators"
-    Assert-QuickstartPatch (Join-Path $cp_dir "bootstrap/01-default-resources.yaml") "Service Desk Administrators"
+    Assert-QuickstartPatch (Join-Path $dp_dir "bootstrap/control-plane-resource-server.yaml") "identifier: https://localhost:$QUICKSTART_CP_PORT"
     Assert-QuickstartPatch (Join-Path $dp_dir "$CONSOLE_APP_DIST_DIR/config.js") "client_id: 'ADMIN_CONSOLE'"
     Assert-QuickstartPatch (Join-Path $dp_dir "deployment.yaml") "  security:"
-    Assert-QuickstartPatch (Join-Path $cp_dir "deployment.yaml") "issuer: `"https://localhost:$QUICKSTART_AUTH_DP_PORT`""
+    Assert-QuickstartPatch (Join-Path $cp_dir "deployment.yaml") "issuer: `"https://localhost:$QUICKSTART_DP_PORT`""
     Assert-QuickstartPatch (Join-Path $cp_dir "$CONSOLE_APP_DIST_DIR/config.js") "trusted_issuer"
-    Assert-QuickstartPatch (Join-Path $cp_dir "$CONSOLE_APP_DIST_DIR/config.js") "01900000-0000-7000-8000-0000000000f5"
     Assert-QuickstartPatch (Join-Path $cp_dir "$CONSOLE_APP_DIST_DIR/config.js") "  gate_client: {"
-    Assert-QuickstartPatch (Join-Path $cp_dir "config/resources/server_configs/csp.yaml") "https://localhost:$QUICKSTART_AUTH_DP_PORT"
+    Assert-QuickstartPatch (Join-Path $cp_dir "config/resources/server_configs/csp.yaml") "https://localhost:$QUICKSTART_DP_PORT"
 
     if ($GO_OS -eq "windows") {
         Write-Host "Including orchestration scripts (setup.ps1, start.ps1)..."

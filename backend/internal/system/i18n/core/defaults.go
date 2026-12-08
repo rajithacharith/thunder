@@ -1642,8 +1642,6 @@ var defaultMessages = map[string]string{
 	"error.projectservice.ou_not_in_project_description": "The organization unit must be the system organization unit or one that belongs to the project",
 	"error.projectservice.project_id_conflict": "Project ID already exists",
 	"error.projectservice.project_id_conflict_description": "Omit the ID to have one generated, or supply an ID that no other project uses",
-	"error.projectservice.project_not_empty": "Project is not empty",
-	"error.projectservice.project_not_empty_description": "Delete or move the project's applications, agents, flows, layouts, themes, notification templates, presentation definitions, credential configurations, authorization details types, groups and organization units before deleting the project",
 	"error.projectservice.project_not_found": "Project not found",
 	"error.projectservice.project_not_found_description": "No project exists with the given ID",
 	"error.resourceservice.action_not_found": "Action not found",

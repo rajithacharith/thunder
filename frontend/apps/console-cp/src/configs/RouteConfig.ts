@@ -7,7 +7,7 @@ import type {ApplicationRoutePaths} from '@thunderid/configure-applications';
 import type {ConnectionRoutePaths} from '@thunderid/configure-connections';
 import type {DesignRoutePaths} from '@thunderid/configure-design';
 import type {FlowRoutePaths} from '@thunderid/configure-flows';
-import type {DeployRoutePaths, GatewayRoutePaths} from '@thunderid/configure-gateways';
+import type {GatewayRoutePaths} from '@thunderid/configure-gateways';
 import type {GroupRoutePaths} from '@thunderid/configure-groups';
 import type {ImportExportRoutePaths} from '@thunderid/configure-import-export';
 import type {NotificationTemplateRoutePaths} from '@thunderid/configure-notification-templates';
@@ -33,8 +33,6 @@ export interface ConsoleRoutePaths {
   settings: {
     list: () => string;
   };
-  /** The Control Plane's own users, its administrators, outside any project. */
-  administrators: UserRoutePaths['users'];
 }
 
 /**
@@ -67,7 +65,6 @@ export type RouteConfig = OrganizationUnitRoutePaths &
   GroupRoutePaths &
   RoleRoutePaths &
   GatewayRoutePaths &
-  DeployRoutePaths &
   ProjectRoutePaths &
   ConsoleRoutePaths;
 
@@ -83,7 +80,6 @@ export type RouteConfig = OrganizationUnitRoutePaths &
 export const ROUTE_SEGMENTS = {
   organizationUnits: 'organization-units',
   users: 'users',
-  administrators: 'administrators',
   userTypes: 'user-types',
   agentTypes: 'agent-types',
   agents: 'agents',
@@ -108,9 +104,6 @@ export const ROUTE_SEGMENTS = {
   projects: 'projects',
   project: 'project',
   gateways: 'gateways',
-  deploy: 'deploy',
-  // Where a gateway's own page is, before its id: as the deployment sets it, else under Deploy.
-  deployTargets: window.__THUNDERID_RUNTIME_CONFIG__?.deploy?.gateway_path ?? 'deploy/gateways',
 } as const;
 
 const RouteConfig: RouteConfig = {
@@ -123,11 +116,6 @@ const RouteConfig: RouteConfig = {
     list: () => `/${ROUTE_SEGMENTS.users}`,
     detail: (userId) => `/${ROUTE_SEGMENTS.users}/${userId}`,
     add: () => `/${ROUTE_SEGMENTS.users}/add`,
-  },
-  administrators: {
-    list: () => `/${ROUTE_SEGMENTS.administrators}`,
-    detail: (userId) => `/${ROUTE_SEGMENTS.administrators}/${userId}`,
-    add: () => `/${ROUTE_SEGMENTS.administrators}/add`,
   },
   userTypes: {
     list: () => `/${ROUTE_SEGMENTS.userTypes}`,
@@ -238,15 +226,6 @@ const RouteConfig: RouteConfig = {
     list: () => `/${ROUTE_SEGMENTS.gateways}`,
     detail: (gatewayId) => `/${ROUTE_SEGMENTS.gateways}/${gatewayId}`,
   },
-  deploy: {
-    list: () => `/${ROUTE_SEGMENTS.deploy}`,
-    explore: (gatewayId: string) => `/${ROUTE_SEGMENTS.deploy}/gateways/${encodeURIComponent(gatewayId)}/explore`,
-    values: (gatewayId: string) => `/${ROUTE_SEGMENTS.deploy}/gateways/${encodeURIComponent(gatewayId)}/values`,
-    // A gateway belongs to the organization, so its pages are the same from wherever they are opened.
-    gateway: (gatewayId: string) => `/${ROUTE_SEGMENTS.deployTargets}/${encodeURIComponent(gatewayId)}`,
-    // Outside a project there is no project home to return to; inside one, projectRouteConfig names it.
-    project: () => RouteConfig.projects.list(),
-  },
 };
 
 /** The domains whose pages work in a project, and so are routed under the project's path. */
@@ -264,7 +243,6 @@ const PROJECT_SCOPED_DOMAINS = [
   'verifiablePresentations',
   'flows',
   'design',
-  'deploy',
 ] as const satisfies readonly (keyof RouteConfig)[];
 
 type PathBuilders = Record<string, (...args: never[]) => string | undefined>;
@@ -288,10 +266,7 @@ export function projectRouteConfig(handle: string): RouteConfig {
       ),
     ]),
   );
-  const config = {...RouteConfig, ...scoped} as RouteConfig;
-  config.deploy.project = () => prefix;
-  config.deploy.pipeline = () => `${prefix}/pipeline`;
-  return config;
+  return {...RouteConfig, ...scoped} as RouteConfig;
 }
 
 export default RouteConfig;

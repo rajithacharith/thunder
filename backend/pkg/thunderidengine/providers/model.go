@@ -1783,6 +1783,7 @@ type NodeContext struct {
 	Context          context.Context
 	initiatorRequest *InitiatorRequest
 	boundSubject     string
+	boundProject     string
 
 	ExecutionID   string
 	FlowType      FlowType
@@ -1856,6 +1857,17 @@ func (nc *NodeContext) GetBoundSubject() string {
 // SetBoundSubject sets the bound subject the engine copies in. The engine never reads it back.
 func (nc *NodeContext) SetBoundSubject(subject string) {
 	nc.boundSubject = subject
+}
+
+// GetBoundProject returns the project an administrator's onboarding flow was started for, or "" when it names
+// none. The engine takes it from the request that starts the flow, never from a later one.
+func (nc *NodeContext) GetBoundProject() string {
+	return nc.boundProject
+}
+
+// SetBoundProject sets the bound project the engine copies in. The engine never reads it back.
+func (nc *NodeContext) SetBoundProject(project string) {
+	nc.boundProject = project
 }
 
 // NodeExecutionRecord represents a record of a node execution in the flow.

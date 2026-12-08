@@ -137,12 +137,12 @@ func (s *SystemAuthzTestSuite) TestIsActionAllowed() {
 			wantAllowed: true,
 		},
 		{
-			// Root OUs are not created through the API under the OU boundary, even with "system".
-			name:        "SystemScope_RootOUCreation_Denied",
+			// The "system" permission creates a root OU, which no narrower permission may.
+			name:        "SystemScope_RootOUCreation_Allowed",
 			ctx:         buildCtxWithOU("system", "ou1"),
 			action:      security.ActionCreateOU,
 			actionCtx:   &ActionContext{ResourceType: security.ResourceTypeOU},
-			wantAllowed: false,
+			wantAllowed: true,
 		},
 		{
 			// Root OUs are not created through the API under the OU boundary with a narrower permission.
@@ -169,13 +169,13 @@ func (s *SystemAuthzTestSuite) TestIsActionAllowed() {
 			wantAllowed: true,
 		},
 		{
-			// Resources that apply to the whole deployment are not written through the API under the OU
-			// boundary, even with "system".
-			name:        "SystemScope_DeploymentWideWrite_Denied",
+			// Resources that apply to the whole deployment are written through the API with "system", and
+			// with no narrower permission.
+			name:        "SystemScope_DeploymentWideWrite_Allowed",
 			ctx:         buildCtxWithOU("system", "ou1"),
 			action:      security.ActionUpdateDesign,
 			actionCtx:   &ActionContext{ResourceType: security.ResourceTypeDesign, ResourceID: "theme-1"},
-			wantAllowed: false,
+			wantAllowed: true,
 		},
 		{
 			name:        "ServerConfigScope_DeploymentWideWrite_Denied",

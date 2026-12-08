@@ -6,7 +6,6 @@
 # Package-Quickstart) need from the environment, and the helpers both scripts share, so neither
 # carries them. The PowerShell counterpart of bootstrap.sh.
 
-$AUTH_DP_PORT = 8091
 $DP_PORT = 8090
 $CP_PORT = 8095
 
@@ -49,9 +48,9 @@ function Set-GatewayKeyTrust {
 }
 
 # Set-ConsoleUrls exports the console redirect URIs the bootstrap resources are templated with:
-# CP_CONSOLE_URL for the CP_CONSOLE application on auth-dp, and ADMIN_CONSOLE_URL for the
+# CP_CONSOLE_URL for the CP_CONSOLE application on the Data Plane, and ADMIN_CONSOLE_URL for the
 # ADMIN_CONSOLE application on the Data Plane and the Control Plane. Call it before the first
-# plane's setup runs, since auth-dp's bootstrap already needs CP_CONSOLE_URL.
+# plane's setup runs, since the Data Plane's bootstrap already needs CP_CONSOLE_URL.
 function Set-ConsoleUrls {
     $env:CP_CONSOLE_URL = "https://localhost:$CP_PORT/console"
     $env:ADMIN_CONSOLE_URL = "https://localhost:$DP_PORT/console"
@@ -66,60 +65,6 @@ function Set-ConsoleUrls {
 function Set-DpCaCertificate {
     $dpCert = (Get-Content -Raw -LiteralPath (Join-Path "dp" "config/certs/server.cert")).TrimEnd()
     $env:DP_CA_CERTIFICATE = $dpCert -replace "`r?`n", '\n'
-}
-
-# Invoke-DpPut writes one value on the managed Data Plane's own stores with its management key.
-# A failure throws, since a value that was not seeded makes every later auto-apply refuse.
-function Invoke-DpPut {
-    param([string]$Path, [string]$Value)
-
-    $body = @{ value = $Value } | ConvertTo-Json -Compress
-    try {
-        Invoke-WebRequest -Method Put -Uri "https://localhost:$DP_PORT$Path" -SkipCertificateCheck `
-            -Headers @{ "API-Key" = $QUICKSTART_GATEWAY_KEY } -ContentType "application/json" -Body $body `
-            -ErrorAction Stop | Out-Null
-    }
-    catch {
-        throw "Failed to seed $Path on the Data Plane: $($_.Exception.Message)"
-    }
-}
-
-# Set-DpValues sets the values auto-apply needs on the managed Data Plane before any write has
-# captured them.
-#
-# Auto-apply (and a manual Capture/Apply, for that matter) refuses every sweep with "the gateway
-# does not hold every value this version refers to" until each value a version names exists on the
-# gateway. Two come from the Control Plane's own bootstrap, which runs while the Data Plane is not
-# up to capture them to:
-#
-#   - the ClientID and redirect URIs of the ADMIN_CONSOLE application
-#     (quickstart/bootstrap/dp-cp/04-quickstart-admin-console.yaml). The redirect URIs are a list,
-#     so the variable holds a JSON array;
-#   - the identifier of the System resource server, which a gateway holds for itself and is
-#     the Data Plane's own MCP URL;
-#   - the Service Desk Admin's password. A version carries that user to the Data Plane like any
-#     other, and the Data Plane fills its password in from this secret.
-#
-# All are set directly on the gateway's own stores. Needs SERVICE_DESK_USERNAME and
-# SERVICE_DESK_PASSWORD to be set.
-function Set-DpValues {
-    $ready = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        try {
-            Invoke-WebRequest -Uri "https://localhost:$DP_PORT/health/readiness" -SkipCertificateCheck `
-                -ErrorAction Stop | Out-Null
-            $ready = $true
-            break
-        }
-        catch { Start-Sleep -Milliseconds 500 }
-    }
-    if (-not $ready) { throw "The Data Plane did not become ready, so its bootstrap values were not seeded." }
-    Invoke-DpPut -Path "/variables/APPLICATION__019000000000700080000000000000F1__CLIENT_ID" -Value "ADMIN_CONSOLE"
-    Invoke-DpPut -Path "/variables/APPLICATION__019000000000700080000000000000F1__REDIRECT_URIS" `
-        -Value (ConvertTo-Json -Compress -InputObject @($env:ADMIN_CONSOLE_URL))
-    Invoke-DpPut -Path "/variables/RESOURCE_SERVER__01900000000070008000000000000020__IDENTIFIER" -Value "https://localhost:$DP_PORT/mcp"
-    Invoke-DpPut -Path "/secrets/USER__019000000000700080000000000000F3__PASSWORD" `
-        -Value $env:SERVICE_DESK_PASSWORD
 }
 
 # Stop-PortListener kills whatever is bound to the port, not the PowerShell process that launched

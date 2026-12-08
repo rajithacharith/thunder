@@ -15,9 +15,9 @@ import (
 
 // ouBoundedAuthzService confines a caller to the organization unit its token names. Root organization
 // units, and the resources that apply to the whole deployment (themes, layouts, translations, server
-// configuration and authorization detail types), are written only through import, by the management
-// API key, which reaches every organization unit in the deployment. The confinement has these
-// exceptions:
+// configuration and authorization detail types), are written only by a caller holding the root system
+// permission, or through import by the management API key, which reaches every organization unit in
+// the deployment. The confinement has these exceptions:
 //   - A caller holding the root system permission reaches every existing organization unit.
 //   - User type reads also reach the ancestors of the caller's organization unit, through the
 //     inheritance policy.
@@ -68,21 +68,21 @@ func (s *ouBoundedAuthzService) IsActionAllowed(ctx context.Context, action secu
 		return true, nil
 	}
 
-	// Some actions reach a data plane only through import, never from a token.
-	if isImportOnlyAction(action, actionCtx) {
-		if logger.IsDebugEnabled() {
-			logger.Debug(ctx, "Authorization denied: action allowed only through import",
-				log.String("action", string(action)),
-				log.MaskedString("subject", subject))
-		}
-		return false, nil
-	}
-
 	// TODO: The root system permission reaches every organization unit until every management API
 	// supports OU-bounded authorization. Remove this then, so the permission is confined to the token's
 	// organization unit like every other one.
 	if security.HasSystemPermission(security.GetPermissions(ctx)) {
 		return true, nil
+	}
+
+	// Some actions reach a data plane only from the root system permission or through import.
+	if isImportOnlyAction(action, actionCtx) {
+		if logger.IsDebugEnabled() {
+			logger.Debug(ctx, "Authorization denied: action needs the root system permission or an import",
+				log.String("action", string(action)),
+				log.MaskedString("subject", subject))
+		}
+		return false, nil
 	}
 
 	allowed, svcErr := isActionAllowedByPolicies(ctx, s.policies, action, actionCtx)

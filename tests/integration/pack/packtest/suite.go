@@ -2,13 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package packtest holds what the suites that run against the quickstart pack share: a base suite
-// with a client for the Control Plane and one for the Data Plane, and the helpers that author on the
-// Control Plane and wait for the sync.
+// with a client for the Control Plane and one for the Data Plane.
 package packtest
 
 import (
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/stretchr/testify/suite"
@@ -17,17 +15,15 @@ import (
 )
 
 const (
-	// DefaultOUID is the organization unit the pack bootstraps on every plane.
+	// DefaultOUID is the organization unit the pack bootstraps on the Data Plane.
 	DefaultOUID = "01900000-0000-7000-8000-000000000001"
-	// DefaultProjectID is the project the pack bootstraps on the Control Plane, which every application
-	// authored there has to belong to.
+	// DefaultProjectID is the project the pack bootstraps on the Control Plane, and that the Data
+	// Plane's default flows, themes and the console applications are in.
 	DefaultProjectID = "01900000-0000-7000-8000-000000000002"
-	// DefaultAuthFlowID is the login flow every default application of the pack signs in with.
-	DefaultAuthFlowID = "01900000-0000-7000-8000-000000000068"
 )
 
-// Suite is the base of the suites that author on the Control Plane, wait for the sync, and prove the
-// result on the Data Plane. Embed it in a suite and run that with suite.Run.
+// Suite is the base of the suites that run against both planes of the pack. Embed it in a suite and run
+// that with suite.Run.
 type Suite struct {
 	suite.Suite
 	CP *testutils.PackPlane
@@ -52,48 +48,4 @@ func (s *Suite) Call(plane *testutils.PackPlane, method, path string, in, out an
 	status, raw, err := plane.Do(method, path, in, out)
 	s.Require().NoError(err, "%s %s", method, path)
 	return status, raw
-}
-
-// Sync waits for the Data Plane to hold what the Control Plane holds.
-func (s *Suite) Sync() {
-	s.T().Helper()
-	s.Require().NoError(testutils.PackSyncToDP())
-}
-
-// RemoveOnCleanup deletes a resource from the Control Plane when the test ends, and waits for the
-// removal to reach the Data Plane so the next test starts from the same configuration.
-func (s *Suite) RemoveOnCleanup(path string) {
-	s.T().Cleanup(func() {
-		s.Call(s.CP, http.MethodDelete, path, nil, nil)
-		s.Assert().NoError(testutils.PackSyncToDP(), "the removal of %s did not reach the data plane", path)
-	})
-}
-
-// CreateClientCredentialsApp creates a confidential application on the Control Plane and removes it,
-// and the removal's sync, when the test ends.
-func (s *Suite) CreateClientCredentialsApp(clientID, clientSecret string) string {
-	s.T().Helper()
-	var created struct {
-		ID string `json:"id"`
-	}
-	status, raw := s.Call(s.CP, http.MethodPost, "/applications", map[string]any{
-		"name":                      clientID,
-		"description":               "Created on the control plane by the pack suite",
-		"ouId":                      DefaultOUID,
-		"projectId":                 DefaultProjectID,
-		"type":                      "m2m",
-		"isRegistrationFlowEnabled": false,
-		"inboundAuthConfig": []map[string]any{{
-			"type": "oauth2",
-			"config": map[string]any{
-				"clientId":                clientID,
-				"clientSecret":            clientSecret,
-				"grantTypes":              []string{"client_credentials"},
-				"tokenEndpointAuthMethod": "client_secret_basic",
-			},
-		}},
-	}, &created)
-	s.Require().Equal(http.StatusCreated, status, string(raw))
-	s.RemoveOnCleanup("/applications/" + created.ID)
-	return created.ID
 }

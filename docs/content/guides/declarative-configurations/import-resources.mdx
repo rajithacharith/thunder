@@ -32,9 +32,9 @@ Send the token in the `Authorization` header:
 Authorization: Bearer <access_token>
 ```
 
-### Resources Imported Only With the Management API Key
+### Resources Written Only With the System Permission or the Management API Key
 
-On a data plane, including the all-in-one server, no token writes the following resources, whatever its scopes:
+On a data plane, including the all-in-one server, only a token with the root `system` permission writes the following resources. A narrower scope does not:
 
 - Root organization units
 - Themes and layouts
@@ -42,7 +42,7 @@ On a data plane, including the all-in-one server, no token writes the following 
 - Server configuration
 - Authorization details types
 
-Import them with the management API key instead. A token can still read them, and a control plane token with the matching scope still writes them. When a token imports one of them, the import reports that item as failed with the code `SSE-4030`.
+Without that permission, import them with the management API key instead. A token can still read them. When a token without the permission imports one of them, the import reports that item as failed with the code `SSE-4030`.
 
 The key is off by default. To turn it on, set [`server.security.management_api_key_hash`](../../deployment/configuration.mdx) to the SHA-256 digest of the key, then send the key in the `API-Key` header:
 
@@ -54,7 +54,7 @@ The key opens the import APIs (`/import`, `/import/managed` and `/import/delete`
 
 ## Managed Import
 
-`POST /import/managed` takes the same request and returns the same response as `POST /import`. It exists on a data plane only: a control plane does not serve it, and neither does a data plane on an older release, which answers `404`. A control plane that gets that `404` deploys through the plain `POST /import` instead, so what it writes is editable on that data plane (see [Apply a Version](./configuration-versions.mdx#apply-a-version)). It is the import a control plane uses to deploy to a data plane. Only the management API key may call it. A token is refused with `IMP-1008`.
+`POST /import/managed` takes the same request and returns the same response as `POST /import`. It exists on a data plane only: a control plane does not serve it, and neither does a data plane on an older release, which answers `404`. It is the import a control plane once used to deploy to a data plane. No control plane deploys to a data plane today, so nothing on a data plane is read only unless a managed import wrote it. Only the management API key may call it. A token is refused with `IMP-1008`.
 
 Everything a managed import writes is read only on the data plane. The data plane's own APIs, and so its console, refuse to update or delete it, and refuse changes to what it holds, such as the resources and actions of a resource server. Only a later managed import changes or removes it. A plain `POST /import` is refused the same way for a resource a managed import wrote. Each refusal has an error code of its own for the type of resource, for example `GRP-1023` for a group and `AGT-1063` for an agent.
 

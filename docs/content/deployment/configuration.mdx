@@ -36,21 +36,14 @@ Controls the <ProductName /> server's network settings and identity.
 | `server.allow_private_addresses` | `false` | Whether calls to destinations an administrator configures may reach a private address, such as `localhost`, `10.0.0.5` or `169.254.169.254`. Turn it on for a local or single-host setup. See [Private Addresses](#private-addresses). |
 | `server.public_url` | _(derived from server hostname, port and protocol)_ | The public URL clients use to reach the server, if it differs from the bind address. Derived when unset. |
 | `server.timeouts.read_header_seconds` | `10` | Seconds the server waits to read a request's headers. Guards against clients that send headers slowly to hold connections open. |
-| `server.timeouts.write_seconds` | `10` | Seconds a request may take from the end of its headers until its response is written. A request still running at that point loses its connection, though the server finishes the work. It applies to every route except those with a timeout of their own, so it can stay short: applying and reverting a version (`gateway.apply_timeout_seconds`), the import (`import.timeout_seconds`), and the MCP server (`/mcp`), which gets the longer of the two because a tool can run either. |
+| `server.timeouts.write_seconds` | `10` | Seconds a request may take from the end of its headers until its response is written. A request still running at that point loses its connection, though the server finishes the work. It applies to every route except those with a timeout of their own, so it can stay short: the import (`import.timeout_seconds`) has its own. |
 | `server.timeouts.idle_seconds` | `120` | Seconds a kept-alive connection waits for its next request before it is closed. |
 | `server.identifier` | `default-deployment` | Unique identifier for this deployment instance. Every stored resource is scoped by it, so changing it on a server that already holds data hides that data rather than renaming it. |
 | `server.product_name` | `{{ProductName}}` | Product name the server presents to clients. |
 | `server.system_ou_id` | _(empty)_ | The ID of the system organization unit: the one resources in a project are placed in when they name no organization unit, and that applications and agents created without an `ouId` go to. The shipped `deployment.yaml` sets it to the organization unit the bootstrap creates. The organization unit it names cannot be deleted. Don't change it once resources are placed in it. When empty, creating an application or agent without an `ouId` is rejected. |
-| `gateway.max_gateways` | `1` | Guards how many gateways this deployment administers, through the Gateway API (`POST /gateways`) or a gateway declared in a file. A standalone deployment pairs with one; raise it only where something else manages the fleet, or set it to `0` for a deployment that administers none. A registration beyond the number is refused with `409`. This is a guard rather than a guarantee: two registrations arriving at the same moment can leave one more gateway than configured, so do not rely on it as a licensing or security boundary. |
-| `gateway.max_versions` | `3` | How many captured configuration versions this deployment keeps (`POST /configuration-versions`). Capturing one beyond the number removes the oldest, except a version some gateway holds or could be reverted to. Those are kept even when that leaves more versions than the number, so applying and reverting keep working whatever it is. It also bounds the masters kept for each gateway (`GET /gateways/{id}/master/history`): recording one beyond the number removes that gateway's oldest, except the master the gateway's revert returns to and, for each project, the masters its rollback needs. The number is never less than one. |
-| `gateway.auto_apply` | `false` | Whether a control plane applies its latest configuration version to the first gateway of the pipeline each time it captures one after a change, so a write reaches that gateway without a deploy. Off by default, because a control plane that administers several gateways usually keeps applying a version a deliberate step. The `gateway` server configuration section overrides it at runtime. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
-| `gateway.pipeline` | *(empty)* | The registered gateways a version is deployed and promoted through, in order. Empty, the default gateway is the only stage. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
+| `gateway.max_gateways` | `5` | Guards how many gateways this deployment administers, through the Gateway API (`POST /gateways`) or a gateway declared in a file. Raise it for a larger fleet, or set it to `0` for a deployment that administers none. A registration beyond the number is refused with `409`. This is a guard rather than a guarantee: two registrations arriving at the same moment can leave one more gateway than configured, so do not rely on it as a licensing or security boundary. |
 | `gateway.allow_private_addresses` | `false` | Whether a gateway may be registered at, and reached on, a loopback, link-local or private address such as `localhost`, `10.0.0.5` or `169.254.169.254`. Off, a base URL naming one is refused with `400` (`GTW-1027`), and a hostname that resolves to one is refused when the gateway is called, so this deployment's calls, which carry the gateway's key, cannot be pointed at something inside its own network. Turn it on for a local or single-host setup whose gateways sit on such addresses. A base URL must be `https` and carry no credentials whatever this is set to. |
-| `gateway.removal_confirmation_threshold` | `5` | How many resources an apply or revert may remove from a gateway without being confirmed. One that would remove more is refused with `409` (`GTW-1030`) unless the request sets `confirmRemovals`; a dry run shows the removals first. A rollback to a much smaller version is the usual case. `0` turns the check off. |
-| `gateway.apply_timeout_seconds` | `300` | Seconds a request to apply a configuration version to a gateway, or to revert one, may take to answer, in place of `server.timeouts.write_seconds`. An MCP request (`/mcp`) gets this or `import.timeout_seconds`, whichever is longer, since a tool can deploy or import. It covers waiting for an apply already running on that gateway and the gateway's import. Raise it, together with `import.timeout_seconds` on the gateway and any proxy or ingress timeout in front of either, when large applies time out. |
-| `gateway.unused_value_grace_seconds` | `3600` | A variable or secret the control plane named for a resource is removed from a gateway when it was last set longer ago than this many seconds, and nothing refers to it. After each apply, the control plane removes from that gateway's store the values with such a name that no resource that still exists, no version this deployment keeps and no master the gateway keeps refers to, and that were last set longer ago than this. The time counts from when the value was last set, so an old value goes at the first removal after its resource is deleted. A resource that exists keeps its values however long its deploy waits, so this only covers a value set for a resource while a removal runs. A value you named yourself is never removed. The gateway measures the age on its own clock when it removes a value, so a value below `1`, such as `0`, is raised to `1` with a warning at startup; a negative number turns the removal off. A gateway too old to remove values by age has nothing removed. See [Unused Values Are Removed](../guides/declarative-configurations/configuration-versions.mdx#unused-values-are-removed). |
-| `gateway.unused_value_sweep_interval_seconds` | `300` | The least number of seconds between two removals of unused values from the same gateway by one control plane node. Each removal reads the whole configuration, so applies in quick succession run one and skip the rest until this has passed; the next apply after it removes what the skipped ones would have. The time is kept in each node's memory, so with several nodes each removes on its own schedule, and a restart starts afresh. `0` removes after every apply. |
-| `import.timeout_seconds` | `120` | Seconds an import request (`POST /import`) may take to answer, in place of `server.timeouts.write_seconds`. An MCP request (`/mcp`) gets this or `gateway.apply_timeout_seconds`, whichever is longer. A control plane applies a configuration version to a gateway through this API, so raise it on the gateway when large applies time out. |
+| `import.timeout_seconds` | `120` | Seconds an import request (`POST /import`) may take to answer, in place of `server.timeouts.write_seconds`. An MCP request (`/mcp`) gets this timeout too. Raise it when large imports time out. |
 | `gateway.store` | `composite` | Where gateways are read from. `mutable` is the database alone, and gateways declared in files are not read. `declarative` is files alone, and registration through the API is refused. `composite` is both: listings merge the two, registration writes to the database, and a gateway declared in a file cannot be changed or removed through the API, because the file is read again on every start and would undo it. |
 | `notification.template.store` | `composite` | Where notification templates are read from. `mutable` is the database alone, and templates are editable through the Console and API. `declarative` is files alone, and writes through the API are refused with `403`. `composite` is both: file-declared templates are read-only and are merged with editable database templates. |
 
@@ -58,9 +51,8 @@ Resources are stored against this identifier, so it is fixed for the life of a d
 
 Every read and write acts for one deployment: the one a request carries, which on a server that holds one
 deployment is always `server.identifier`. That covers every stored resource, the gateways a deployment
-registers, its configuration versions, the version each gateway runs and the changes a gateway is set to
-leave alone. A server built to serve several deployments from one process keeps each one's gateways and
-versions apart by that identifier, so none sees another's.
+registers. A server built to serve several deployments from one process keeps each one's gateways apart
+by that identifier, so none sees another's.
 
 One registered gateway is the default gateway, marked `isDefault` in the Gateway API. The first gateway registered through `POST /gateways` becomes the default. Registering another with `isDefault: true` moves the default to it, so no more than one gateway is the default at a time. The Console shows the default gateway's `baseUrl` in the runtime endpoints it lists for applications and agents. With no default gateway, it shows the server's own URL. A gateway declared in a file is never the default.
 
@@ -1400,76 +1392,6 @@ Set it in either of these ways:
 A declarative sender takes precedence and locks the setting: while `notification.yaml` names a sender, runtime `PUT /server-config/notification` requests are rejected with `SCF-1007`. Remove the declarative value to manage the sender at runtime.
 :::
 
-## Deploy Pipeline and Auto Apply
-
-A control plane deploys a version to the gateways it administers. The pipeline orders them: a deploy enters at the first gateway, and each later gateway is reached by promoting from the one before it. Set it in `deployment.yaml` with `gateway.pipeline`, one entry for each stage:
-
-| Field | Description |
-|-------|-------------|
-| `gateway` | The name a gateway is registered under. |
-| `name` | What the stage is called, for example `Development`. The gateway's name when omitted. |
-| `admin_console_url` | Where the gateway's own console is reached, to manage its users and sessions. `/console` under the gateway's base URL when omitted. |
-
-```yaml
-gateway:
-  pipeline:
-    - gateway: dev-gateway
-      name: Development
-    - gateway: prod-gateway
-      name: Production
-      admin_console_url: "https://console.prod.example.com"
-```
-
-Without `gateway.pipeline`, the default gateway is the only stage. `GET /gateways/pipeline` returns the stages. An entry is left out of them when nothing can be deployed to it for certain: its gateway is not registered, as right after startup before gateways are registered through the API, or two gateways have that name, as a gateway declared in a file and one registered through the API can.
-
-The first stage is where auto apply deploys and where a control plane writes the values its references name. While the first entry's gateway is left out, both wait rather than going to the next stage.
-
-The Console gives each stage's gateway a page of its own, at `/deploy/gateways/{id}`, and at `/projects/{projectId}/deploy/gateways/{id}` within a project. To place these pages elsewhere, set `deploy.gateway_path` in the Console's runtime configuration (`apps/console/config.js`):
-
-```javascript
-window.__THUNDERID_RUNTIME_CONFIG__ = {
-  // ...
-  deploy: {
-    gateway_path: 'environments',
-  },
-};
-```
-
-With this value, a gateway's page is at `/environments/{id}`. The explorer and values pages of a gateway stay under `/deploy/gateways/{id}`.
-
-### Auto Apply
-
-Auto apply makes each change captured on the control plane deploy to the first gateway. `gateway.auto_apply` sets it for the deployment, and the server-config `gateway` section turns it on or off without a restart:
-
-| Field | Description |
-|-------|-------------|
-| `autoApply` | Whether a captured change deploys to the first gateway. Unset, `gateway.auto_apply` decides, as it does when the section cannot be read. |
-
-The section stays on the control plane: it sets how this control plane deploys, so it is not exported, captured into a version or imported. Set it in either of these ways:
-
-- **Declarative** - create `config/resources/server_configs/gateway.yaml`, then restart:
-  ```yaml
-  name: gateway
-  value:
-    autoApply: true
-  ```
-- **Runtime** - send the new value to `PUT /server-config/gateway`:
-  ```http
-  PUT /server-config/gateway
-  Authorization: Bearer <admin-access-token>
-  Content-Type: application/json
-
-  { "autoApply": true }
-  ```
-
-An auto apply is refused like any other apply, for example when the gateway lacks a value the version refers to; the control plane logs it and the next change tries again.
-
-The section is read on every capture. The node that takes the update applies it at once. With the default in-memory [cache](#cache-configuration), another node sees it once its cached copy of the section expires.
-
-:::note
-A declarative value takes precedence and locks the setting: while `gateway.yaml` sets `autoApply`, runtime `PUT /server-config/gateway` requests are rejected with `SCF-1007`. Remove the declarative value to manage it at runtime.
-:::
-
 ## Account Access
 
 Controls the automatic account lock for users and agents, the lock email, and whether the last successful sign-in time is recorded. The policy is stored in the server-config `accountAccess` section. Only the `user` and `agent` categories can be configured; applications are never locked automatically, and an `application` block is rejected. For how locks work and how to set the policy in the Console, see [Configure Account Lockout](../../guides/account-protection/configure-account-lockout). Suspension is not configured here; see [Suspend and Restore Accounts](../../guides/account-protection/suspend-and-restore-accounts).
@@ -1724,7 +1646,8 @@ Enabling a trusted issuer is additive and non-breaking. <ProductName /> still ac
 | `server.security.trusted_issuer.issuer` | `""` | Expected value of the token's `iss` claim. Must match the external authorization server's issuer URL exactly |
 | `server.security.trusted_issuer.jwks_url` | `""` | URL of the external authorization server's JWKS endpoint used to fetch signing keys. Must use HTTPS (HTTP allowed only for `localhost`) |
 | `server.security.trusted_issuer.audience` | `""` | Expected value of the token's `aud` claim. This should be this server's own identifier (typically its public URL) |
-| `server.security.trusted_issuer.user_id_claim` | `sub` | The claim a caller's id is read from where a control plane records who acted, such as who captured a configuration version or applied one to a gateway (`createdBy`, `appliedBy`) |
+| `server.security.trusted_issuer.ca_cert_file` | `""` | Path to a PEM file of the certificate authorities the issuer's JWKS endpoint and user lookup are verified against, for an issuer whose certificate the system does not already trust. Unset, the system's authorities are used. |
+| `server.security.trusted_issuer.user_id_claim` | `sub` | The claim a caller's id is read from where a control plane records who acted, such as who changed a project or a gateway |
 | `server.security.trusted_issuer.user_lookup.url` | `""` | The issuer's endpoint for one user, with `{id}` where the user's id goes, such as `https://cloud.example.com/users/{id}`. When set, who captured a version or applied one (`createdBy`, `appliedBy`) is given out with id and name, the name read from this endpoint when the record is read and never stored. Unset, those fields are left out; the ids are still recorded, so setting it later names the history |
 | `server.security.trusted_issuer.user_lookup.token_url` | `""` | The issuer's token endpoint, asked for a client credentials token for the lookups. Required when `url` is set |
 | `server.security.trusted_issuer.user_lookup.client_id` | `""` | The machine-to-machine application registered at the issuer for the lookups. Required when `url` is set |

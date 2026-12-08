@@ -33,16 +33,16 @@ export default function GatewaysListPage(): JSX.Element {
 
   return (
     <PageContent>
-      <DocumentTitle title={t('gateways:list.title', 'Gateway management')} />
+      <DocumentTitle title={t('gateways:list.title', 'Runtime management')} />
       <PageTitle>
-        <PageTitle.Header>{t('gateways:list.title', 'Gateway management')}</PageTitle.Header>
+        <PageTitle.Header>{t('gateways:list.title', 'Runtime management')}</PageTitle.Header>
         <PageTitle.SubHeader>
-          {t('gateways:list.subtitle', 'Register the gateways this deployment administers and how it reaches them.')}
+          {t('gateways:list.subtitle', 'Register the runtimes this deployment administers and how it reaches them.')}
         </PageTitle.SubHeader>
         <PageTitle.Actions>
           {can('gateway', 'create') && (
             <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setRegisterOpen(true)}>
-              {t('gateways:list.register', 'Register gateway')}
+              {t('gateways:list.register', 'Register runtime')}
             </Button>
           )}
         </PageTitle.Actions>

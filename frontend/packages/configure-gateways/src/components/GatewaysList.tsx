@@ -119,7 +119,7 @@ export default function GatewaysList(): JSX.Element {
         error={error}
         t={tForErrors}
         variant="block"
-        title={t('gateways:list.error', 'Failed to load gateways')}
+        title={t('gateways:list.error', 'Failed to load runtimes')}
         onRetry={() => void refetch()}
       />
     );
@@ -139,7 +139,7 @@ export default function GatewaysList(): JSX.Element {
             disableColumnFilter
             localeText={{
               ...dataGridLocaleText,
-              noRowsLabel: t('gateways:list.empty', 'No gateways are registered yet.'),
+              noRowsLabel: t('gateways:list.empty', 'No runtimes are registered yet.'),
             }}
             initialState={{pagination: {paginationModel: {pageSize: 10}}}}
             pageSizeOptions={[5, 10, 25]}

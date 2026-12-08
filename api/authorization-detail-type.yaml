@@ -346,8 +346,7 @@ paths:
                       defaultValue: "No project exists with the given project ID"
         "403":
           description: |
-            The caller may not write authorization details types. On a data plane, no token writes them,
-            whatever its permissions: only an import with the management API key does.
+            The caller may not write authorization details types. On a data plane, only a token with the root `system` permission writes them, or an import with the management API key.
           content:
             application/json:
               schema:
@@ -625,8 +624,7 @@ paths:
                       defaultValue: "No project exists with the given project ID"
         "403":
           description: |
-            The caller may not write authorization details types. On a data plane, no token writes them,
-            whatever its permissions: only an import with the management API key does.
+            The caller may not write authorization details types. On a data plane, only a token with the root `system` permission writes them, or an import with the management API key.
           content:
             application/json:
               schema:
@@ -718,8 +716,7 @@ paths:
                       defaultValue: "The authorization details type is defined in declarative configuration and cannot be modified"
         "403":
           description: |
-            The caller may not write authorization details types. On a data plane, no token writes them,
-            whatever its permissions: only an import with the management API key does.
+            The caller may not write authorization details types. On a data plane, only a token with the root `system` permission writes them, or an import with the management API key.
           content:
             application/json:
               schema:

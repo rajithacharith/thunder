@@ -599,6 +599,10 @@ func (s *flowExecService) loadNewContext(ctx context.Context, flowID, appID, flo
 		return nil, err
 	}
 	engineCtx.boundSubject = boundSubject
+	// Only an administrator's onboarding flow takes a project, and only from the request that starts it.
+	if flowType == providers.FlowTypeUserOnboarding || flowType == providers.FlowTypeAdministration {
+		engineCtx.boundProject = inputs[boundProjectInput]
+	}
 
 	prepareContext(engineCtx, action, inputs)
 	if maxAge, ok := requestedMaxAge(ctx); ok && flowType == providers.FlowTypeAuthentication {

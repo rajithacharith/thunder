@@ -19,7 +19,6 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/tests/mocks/eventbusmock"
-	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
 )
 
@@ -76,8 +75,7 @@ func (discardingBus) Publish(context.Context, *eventbus.Event) error {
 // ProjectServiceAuditTestSuite checks the audit event each project change publishes.
 type ProjectServiceAuditTestSuite struct {
 	suite.Suite
-	store    *projectStoreInterfaceMock
-	entities *projectEntityReaderMock
+	store *projectStoreInterfaceMock
 }
 
 func TestProjectServiceAuditTestSuite(t *testing.T) {
@@ -86,7 +84,6 @@ func TestProjectServiceAuditTestSuite(t *testing.T) {
 
 func (s *ProjectServiceAuditTestSuite) SetupSubTest() {
 	s.store = newProjectStoreInterfaceMock(s.T())
-	s.entities = newProjectEntityReaderMock(s.T())
 }
 
 // service returns a project service over the suite's store, publishing on bus.
@@ -94,7 +91,7 @@ func (s *ProjectServiceAuditTestSuite) service(bus eventbus.EventBusInterface) *
 	tx := transactionmock.NewTransactionerMock(s.T())
 	tx.On("Transact", mock.Anything, mock.Anything).
 		Return(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
-	return newProjectService(s.store, tx, oumock.NewOrganizationUnitServiceInterfaceMock(s.T()), s.entities, bus)
+	return newProjectService(s.store, tx, bus)
 }
 
 // adminContext is the context of a management call made by the admin.
@@ -255,22 +252,13 @@ func (s *ProjectServiceAuditTestSuite) TestDeleteProject_PublishesOneEventPerAtt
 		{
 			name: "the project is deleted",
 			arrange: func() {
-				s.entities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 				s.store.On("DeleteProject", mock.Anything, testProjectID).Return(nil)
 			},
 			outcome: audit.OutcomeSucceeded,
 		},
 		{
-			name: "an application is still in the project",
-			arrange: func() {
-				s.entities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(true, nil)
-			},
-			outcome: audit.OutcomeFailed("prj_1013"),
-		},
-		{
 			name: "the store fails",
 			arrange: func() {
-				s.entities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 				s.store.On("DeleteProject", mock.Anything, testProjectID).Return(errors.New("store failure"))
 			},
 			outcome: audit.OutcomeFailed("sse_5000"),
@@ -294,7 +282,6 @@ func (s *ProjectServiceAuditTestSuite) TestDeleteProject_PublishesOneEventPerAtt
 func (s *ProjectServiceAuditTestSuite) TestDeleteProject_PublishesNothingForAMissingProject() {
 	s.Run("no project has the ID", func() {
 		bus, published := newRecordingBus(s.T())
-		s.entities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 		s.store.On("DeleteProject", mock.Anything, testProjectID).Return(errProjectNotFound)
 
 		svcErr := s.service(bus).DeleteProject(adminContext(), testProjectID)
@@ -390,7 +377,7 @@ func (s *ProjectServiceAuditTestSuite) TestCreateProject_SucceedsWhenTheBusRefus
 }
 
 func (s *ProjectServiceAuditTestSuite) TestInitialize_RefusesANilEventBus() {
-	service, exporter, err := Initialize(http.NewServeMux(), nil, nil, nil, nil)
+	service, exporter, err := Initialize(http.NewServeMux(), nil, nil)
 
 	s.ErrorIs(err, errNilEventBus)
 	s.Nil(service)

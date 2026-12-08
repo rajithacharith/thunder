@@ -39,6 +39,26 @@ credential pages do. To add a page, mount it in one of those two functions and a
 `PROJECT_SCOPED_DOMAINS` in `apps/console-cp/src/configs/RouteConfig.ts`, which keeps its links under the project's
 path. Backend rules for such a resource are in the `backend` skill's `resource.md`.
 
+### Gateway Scope
+
+`console-cp` keeps only what the control plane holds itself (projects, gateways, deployment). The pages for everything
+else (applications, agents, users, groups, roles, flows, connections, organization units, design, translations and the
+rest) keep their URLs but work on the default gateway: `isDataPlanePath()` in
+`apps/console-cp/src/hooks/useDataPlane.ts` is the list of them, at the organization and in a project. A layout's
+`<GatewayScopedOutlet />` runs such a page against the default gateway's management API, called from the browser at the
+gateway's own address (or where `gateways.url_template` in `config.js` says, for a reverse proxy of your own):
+`useConfig().getServerUrl()` returns that address, capabilities are the gateway's,
+the query cache is the gateway's own, `useRuntimeUrl()` is the gateway's address, and administration operations run
+through the gateway's flows (`administration` mode `flow`), including onboarding a user or an agent. The page address
+never names the gateway, and nothing of the page renders or is requested until the default gateway is known. A
+`configure-*` package needs nothing for this, as it builds every request from `getServerUrl()` and every link from its
+`use<Domain>Routes()` hook. Do not call `getServerUrl()` for something the control plane itself serves from inside such
+a page: the layout is outside the override, so what it reads (the project, the pipeline) is unaffected, but a page
+inside it is not. To add a page of this kind, add its first path segment to `DATA_PLANE_SEGMENTS`, and use only paths
+the gateway's management API serves with CORS for the console's origin; a page that needs the gateway's import or its
+variable and secret stores, which take the management key, cannot be one of them. A navigation entry is offered by the gateway's capabilities when its path is one of them, and by the
+control plane's otherwise.
+
 ### rolldown External Subpaths
 
 Every package's `rolldown.config.js` builds `external` from `Object.keys(pkg.dependencies)` and

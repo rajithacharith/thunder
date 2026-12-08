@@ -7,15 +7,15 @@ description: Understand how a project groups applications, agents, flows, and th
 
 # Projects
 
-A project is a named group of identity configuration on the control plane. It holds the applications, agents, flows, branding, and other resources that serve one product or team, so you manage, list, and deploy them together, apart from the configuration of other projects.
+A project is a named group of identity configuration. The control plane keeps the project, and the runtime keeps the applications, agents, flows, branding, and other resources that carry its ID, so you manage and list them together, apart from the configuration of other projects.
 
 ## How It Works
 
 ### Where Projects Exist
 
-Only the control plane serves projects. It authors configuration and deploys it to the gateways it administers, the data planes that serve your users. A data plane, such as the all-in-one server, has no projects and no `/projects` API.
+Only the control plane serves projects. It holds the projects and the list of the runtimes it knows about, the data planes that serve your users. A data plane, such as the all-in-one server, has no projects and no `/projects` API.
 
-A resource deployed from the control plane keeps the `projectId` it was authored with. The resource APIs on a data plane keep a `projectId` without checking it, so configuration imported from a control plane keeps its project. A `project` document in an import to a data plane is skipped and reported as not imported.
+A resource created on a runtime in a project keeps that project's `projectId`. The resource APIs on a data plane keep a `projectId` without checking it, so the control plane does not know what a project holds. A `project` document in an import to a data plane is skipped and reported as not imported.
 
 ### What a Project Holds
 
@@ -45,18 +45,13 @@ All projects share the system organization unit, so names that are unique per or
 
 ### What a Project Does Not Change
 
-A project groups configuration for management and deployment only. Sign-in, credentials, tokens, role assignments, and group membership work the same whatever project a resource belongs to. A resource server is found by its `identifier`, and a flow finds a notification template by its handle, across every project.
+A project groups configuration for management only. Sign-in, credentials, tokens, role assignments, and group membership work the same whatever project a resource belongs to. A resource server is found by its `identifier`, and a flow finds a notification template by its handle, across every project.
 
 Sharing works between organization units, not projects. A project's lists show only the resources that carry its project ID, so a resource shared into one of its organization units from another project does not appear in them. See [Resource Sharing Across Organization Units](./resource-sharing.mdx).
 
-### Deploying a Project
-
-The control plane can compare, deploy, sync, and roll back one project at a time. A deploy scoped to a project sends its own resources and what they need, and never sends another project's own resources. See [Deploy One Project](../guides/declarative-configurations/configuration-versions.mdx#deploy-one-project).
-
 ## When to Use This
 
-- **One product or team per project**: keep the applications, agents, and flows of each product in its own project, so they are listed and deployed apart from those of other products. A project is not an access boundary: the project and resource permissions apply to every project.
-- **One release pipeline per project**: deploy, promote, and roll back each project through its gateways on its own schedule. A deploy can also carry shared changes, and a project's resource that other projects use, such as a notification template of the **Default** project, changes for them too.
+- **One product or team per project**: keep the applications, agents, and flows of each product in its own project, so they are listed apart from those of other products. A project is not an access boundary: the project and resource permissions apply to every project.
 - **A single product**: keep everything in the **Default** project. A deployment that does not need separation does not need more than one project.
 
 ## Related
@@ -64,4 +59,3 @@ The control plane can compare, deploy, sync, and roll back one project at a time
 - [Manage Projects](../guides/projects/manage-projects.mdx)
 - [Manage Organization Units](../guides/organization-units/manage-organization-units.mdx)
 - [Resource Sharing Across Organization Units](./resource-sharing.mdx)
-- [Apply Configuration Versions to Gateways](../guides/declarative-configurations/configuration-versions.mdx)

@@ -139,22 +139,6 @@ var (
 		},
 	}
 
-	// ErrorOUNotInProject is the error returned when an organization unit is outside the organization
-	// units a project includes.
-	ErrorOUNotInProject = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: projectscope.OUNotInProjectErrorCode,
-		Error: tidcommon.I18nMessage{
-			Key:          "error.projectservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.projectservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must be the system organization unit " +
-				"or one that belongs to the project",
-		},
-	}
-
 	// ErrorInvalidHandle is the error returned when the handle is missing or malformed.
 	ErrorInvalidHandle = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
@@ -183,22 +167,6 @@ var (
 			DefaultValue: "Supply a handle that no other project uses",
 		},
 	}
-
-	// ErrorProjectNotEmpty is the error returned when a project to delete still has resources.
-	ErrorProjectNotEmpty = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: "PRJ-1013",
-		Error: tidcommon.I18nMessage{
-			Key:          "error.projectservice.project_not_empty",
-			DefaultValue: "Project is not empty",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.projectservice.project_not_empty_description",
-			DefaultValue: "Delete or move the project's applications, agents, flows, layouts, themes, " +
-				"notification templates, presentation definitions, credential configurations, authorization " +
-				"details types, groups and organization units before deleting the project",
-		},
-	}
 	// ErrorManagedProject is the error returned when attempting to change a project a control plane
 	// deployed. Only a deploy from the control plane changes or removes it.
 	ErrorManagedProject = tidcommon.ServiceError{
@@ -223,4 +191,22 @@ var errNilEventBus = errors.New("the project service needs an event bus")
 var errProjectNotFoundNoop = &tidcommon.ServiceError{
 	Type: tidcommon.ClientErrorType,
 	Code: ErrorProjectNotFound.Code,
+}
+
+// ErrorOUNotInProject is the error the services that place a resource in a project report for an
+// organization unit outside the organization units the project includes. The project service no
+// longer answers for it, since a control plane holds no organization units, but the services that do
+// report the same code and message.
+var ErrorOUNotInProject = tidcommon.ServiceError{
+	Type: tidcommon.ClientErrorType,
+	Code: projectscope.OUNotInProjectErrorCode,
+	Error: tidcommon.I18nMessage{
+		Key:          "error.projectservice.ou_not_in_project",
+		DefaultValue: "Organization unit not in project",
+	},
+	ErrorDescription: tidcommon.I18nMessage{
+		Key: "error.projectservice.ou_not_in_project_description",
+		DefaultValue: "The organization unit must be the system organization unit " +
+			"or one that belongs to the project",
+	},
 }

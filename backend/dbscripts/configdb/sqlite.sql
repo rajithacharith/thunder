@@ -523,7 +523,7 @@ CREATE TABLE "SECRET" (
 CREATE INDEX idx_secret_deployment_name ON "SECRET" (DEPLOYMENT_ID, NAME);
 
 -- Table to store the gateways this control plane administers. A deployment holds at most
--- server.max_gateways of them, one by default.
+-- server.max_gateways of them, five by default.
 CREATE TABLE "GATEWAY" (
     DEPLOYMENT_ID VARCHAR(255) NOT NULL,
     ID VARCHAR(36) PRIMARY KEY,

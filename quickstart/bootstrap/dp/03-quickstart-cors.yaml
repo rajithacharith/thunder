@@ -1,0 +1,10 @@
+# Quickstart-only: packaged into the managed Data Plane alone. It allows the Control Plane's console to
+# call the Data Plane's management API from the browser, which the console always does: the Control
+# Plane has no proxy for those calls. Without a CORS allowlist the Data Plane answers no cross-origin
+# requests at all, so this origin has to be explicitly allowed. The standalone Data Plane pack must
+# never see this file, since there is no known Control Plane origin to allow there.
+resource_type: server_config
+name: cors
+value:
+  allowedOrigins:
+    - "https://localhost:8095"

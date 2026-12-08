@@ -532,7 +532,8 @@ func ReadServerPort(installPath string) int {
 }
 
 // quickstartControlPlaneDir, quickstartDataPlaneDir and quickstartAuthDir are where the quickstart
-// pack keeps each of the deployments it runs.
+// pack keeps each of the deployments it runs. Only releases up to 2.0.0-m1 ship quickstartAuthDir,
+// a separate deployment the Control Plane console signed in through; the pack no longer has one.
 const (
 	quickstartControlPlaneDir = "cp"
 	quickstartDataPlaneDir    = "dp"
@@ -558,7 +559,7 @@ func HasFixedPorts(installPath string) bool {
 }
 
 // InstallPorts returns every port the install listens on, given the one it is known by: the
-// quickstart runs three servers, every other plane one.
+// quickstart runs two servers (three in a release that ships auth-dp), every other plane one.
 func InstallPorts(installPath string, port int) []int {
 	if PlaneOf(installPath) != plane.Quickstart {
 		return []int{port}

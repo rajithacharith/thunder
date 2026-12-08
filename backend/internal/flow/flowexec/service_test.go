@@ -442,6 +442,58 @@ func (s *ServiceTestSuite) TestInitiateFlowChecksOnlyALoadedApplication() {
 	governance.AssertNotCalled(s.T(), "EvaluateAccess", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
+// An administrator's onboarding flow keeps the project named by the request that starts it.
+func (s *ServiceTestSuite) TestLoadNewContext_OnboardingFlowIsBoundToTheNamedProject() {
+	config.ResetServerRuntime()
+	defer config.ResetServerRuntime()
+	s.Require().NoError(config.InitializeServerRuntime(s.T().TempDir(), &config.Config{}))
+	flowFactory, _ := core.Initialize(cache.Initialize(config.GetServerRuntime().Config.Cache, "test-deployment"))
+
+	mockStore := newFlowStoreInterfaceMock(s.T())
+	mockFlowProvider := NewFlowProviderMock(s.T())
+	mockGraphBuilder := NewGraphBuilderInterfaceMock(s.T())
+	mockCrypto := cryptomock.NewRuntimeCryptoProviderMock(s.T())
+	mockCrypto.EXPECT().Encrypt(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return([]byte("encrypted-ctx"), nil, nil).Maybe()
+	governance := identitygovernanceprovidermock.NewIdentityGovernanceProviderMock(s.T())
+
+	service := &flowExecService{
+		graphBuilder:  mockGraphBuilder,
+		flowProvider:  mockFlowProvider,
+		flowStore:     mockStore,
+		transactioner: &stubTransactioner{},
+		cryptoSvc:     mockCrypto,
+		cfg:           testFlowExecCfg,
+		governance:    governance,
+		serverConfigSvc: stubServerConfig{cfg: flowconfig.FlowSectionConfig{
+			UserOnboardingFlow: flowconfig.FlowTypeConfig{DefaultHandle: testUserOnboardingFlowHandle},
+		}},
+	}
+
+	onboarding := &providers.CompleteFlowDefinition{
+		ID: "onboarding-flow-123", FlowType: providers.FlowTypeUserOnboarding}
+	mockFlowProvider.EXPECT().GetFlowByHandle(mock.Anything, testUserOnboardingFlowHandle,
+		providers.FlowTypeUserOnboarding).Return(onboarding, nil)
+	mockFlowProvider.EXPECT().GetFlow(mock.Anything, "onboarding-flow-123").Return(onboarding, nil)
+	mockGraphBuilder.EXPECT().GetGraph(mock.Anything, mock.Anything).
+		Return(flowFactory.CreateGraph("onboarding-flow-123", providers.FlowTypeUserOnboarding, 1), nil)
+
+	security.InitControlPlanePermissions("")
+	engineCtx, svcErr := service.loadNewContext(authenticatedAdminContext([]string{"system"}), "", "",
+		string(providers.FlowTypeUserOnboarding), "", false, "", map[string]string{boundProjectInput: "project-1"},
+		"", "", log.GetLogger())
+
+	s.Nil(svcErr)
+	s.Require().NotNil(engineCtx)
+	s.Equal("project-1", engineCtx.boundProject)
+
+	withoutProject, svcErr := service.loadNewContext(authenticatedAdminContext([]string{"system"}), "", "",
+		string(providers.FlowTypeUserOnboarding), "", false, "", map[string]string{}, "", "", log.GetLogger())
+	s.Nil(svcErr)
+	s.Require().NotNil(withoutProject)
+	s.Empty(withoutProject.boundProject)
+}
+
 func TestInitiateFlowErrorScenarios(t *testing.T) {
 	appID := testAppID
 

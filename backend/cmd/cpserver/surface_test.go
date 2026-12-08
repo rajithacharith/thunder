@@ -74,8 +74,10 @@ func TestControlPlaneLinksNoRuntime(t *testing.T) {
 	}
 }
 
-// TestControlPlaneLinksManagement is the other half: the Control Plane must still carry the
-// management services, so a change that trims it too far is caught as well.
+// TestControlPlaneLinksManagement is the other half: the Control Plane must still carry what it keeps,
+// so a change that trims it too far is caught as well. It keeps the projects, the registry of the runtimes
+// it knows about, the server-wide settings and capabilities it serves its console with, and the importer
+// its bootstrap creates the default project and registers the managed runtime through.
 func TestControlPlaneLinksManagement(t *testing.T) {
 	deps := listDeps(t, controlPlanePackage)
 	index := make(map[string]struct{}, len(deps))
@@ -84,21 +86,16 @@ func TestControlPlaneLinksManagement(t *testing.T) {
 	}
 
 	for _, pkg := range []string{
-		"internal/application",
-		"internal/agent",
-		"internal/cimd",
-		"internal/flow/mgt",
-		"internal/flow/executormeta",
-		"internal/idp",
-		"internal/ou",
+		"internal/capability",
+		"internal/gateway",
 		"internal/project",
-		"internal/role",
+		"internal/serverconfig",
+		"internal/system/i18n/mgt",
 		"internal/system/importer",
-		"internal/system/export",
 	} {
 		full := "github.com/thunder-id/thunderid/" + pkg
 		if _, ok := index[full]; !ok {
-			t.Errorf("the Control Plane binary no longer links management package %s", pkg)
+			t.Errorf("the Control Plane binary no longer links package %s", pkg)
 		}
 	}
 }

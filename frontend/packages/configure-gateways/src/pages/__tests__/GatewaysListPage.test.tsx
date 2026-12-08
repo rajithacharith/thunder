@@ -53,11 +53,11 @@ const viewOnly = {
 };
 
 describe('GatewaysListPage', () => {
-  it('lists the gateways, marking the default, and nothing about what they run', async () => {
+  it('lists the runtimes, marking the default, and nothing about what they run', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(<GatewaysListPage />);
 
-    expect(screen.getByRole('heading', {name: 'Gateway management'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Runtime management'})).toBeInTheDocument();
     expect(await screen.findByText('production')).toBeInTheDocument();
     expect(screen.getByText('https://staging.example.com')).toBeInTheDocument();
     expect(screen.getAllByText('Default')).toHaveLength(1);
@@ -67,7 +67,7 @@ describe('GatewaysListPage', () => {
     expect(mockHttpRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a gateway from its row', async () => {
+  it('opens a runtime from its row', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(<GatewaysListPage />);
@@ -79,7 +79,7 @@ describe('GatewaysListPage', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/gateways/gw-2');
   });
 
-  it('offers no register, edit or delete when the admin may only view gateways', async () => {
+  it('offers no register, edit or delete when the admin may only view runtimes', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(
       <CapabilitiesProvider capabilities={viewOnly}>
@@ -88,12 +88,12 @@ describe('GatewaysListPage', () => {
     );
 
     expect(await screen.findByText('production')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Register gateway'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Register runtime'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Delete'})).not.toBeInTheDocument();
   });
 
-  it('confirms before removing a gateway', async () => {
+  it('confirms before removing a runtime', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(createHttpRouter({...routes, 'DELETE /gateways/gw-1': null}));
     renderWithProviders(<GatewaysListPage />);
@@ -109,7 +109,7 @@ describe('GatewaysListPage', () => {
     expect(mockHttpRequest).toHaveBeenCalledWith(expect.objectContaining({method: 'DELETE'}));
   });
 
-  it('registers a gateway and goes to it once the key is saved', async () => {
+  it('registers a runtime and goes to it once the key is saved', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(
       createHttpRouter({
@@ -119,7 +119,7 @@ describe('GatewaysListPage', () => {
     );
     renderWithProviders(<GatewaysListPage />);
 
-    await user.click(screen.getByRole('button', {name: 'Register gateway'}));
+    await user.click(screen.getByRole('button', {name: 'Register runtime'}));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/Name/), 'edge');
     await user.type(within(dialog).getByLabelText(/Base URL/), 'https://edge.example.com');
@@ -140,7 +140,7 @@ describe('GatewaysListPage', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('production')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to load gateways')).not.toBeInTheDocument();
+    expect(screen.queryByText('Failed to load runtimes')).not.toBeInTheDocument();
     focusManager.setFocused(undefined);
   });
 
@@ -148,6 +148,6 @@ describe('GatewaysListPage', () => {
     mockHttpRequest.mockRejectedValue(apiError(500));
     renderWithProviders(<GatewaysListPage />);
 
-    expect(await screen.findByText('Failed to load gateways')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to load runtimes')).toBeInTheDocument();
   });
 });

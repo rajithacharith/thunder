@@ -32,7 +32,6 @@ import (
 	thememgt "github.com/thunder-id/thunderid/internal/design/theme/mgt"
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	flowmgt "github.com/thunder-id/thunderid/internal/flow/mgt"
-	"github.com/thunder-id/thunderid/internal/gateway"
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/notification"
@@ -8556,23 +8555,6 @@ func (s *ImportSharingRemovalsTestSuite) TestImportTellsAnotherResourcesRemovalW
 	s.Require().Nil(err)
 	s.Require().Len(sharingSvc.removed, 1)
 	s.Equal([]string{"ou-owner"}, sharingSvc.removed[0].stillNamed)
-}
-
-// The control plane names removals only for the types it lists, and the importer can remove sharing only from the types
-// it maps. The two lists have to agree: a type only the importer maps is never sent a removal, and a type only the
-// control plane lists makes the resource fail.
-func (s *ImportSharingRemovalsTestSuite) TestTheControlPlanesSharedTypesAreTheOnesTheImporterMaps() {
-	listed := gateway.SharedResourceTypes()
-	for _, resourceType := range listed {
-		_, mapped := sharingTypeOf(resourceType)
-		s.True(mapped, "the control plane sends removals for %q, which the importer cannot apply", resourceType)
-	}
-	for _, resourceType := range resourceDependencyOrder {
-		if _, mapped := sharingTypeOf(resourceType); mapped {
-			s.Contains(listed, resourceType,
-				"the importer applies sharing for %q, but the control plane never sends it a removal", resourceType)
-		}
-	}
 }
 
 // A policy the flow holds can stop fitting the flow's new definition, and the flow service refuses the update while it

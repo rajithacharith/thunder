@@ -13,6 +13,11 @@ export {
 
 export {default as useDataGridLocaleText} from './useDataGridLocaleText';
 
-export {default as useCapabilities, type Capabilities, type CapabilitiesResponse} from './useCapabilities';
+export {
+  default as useCapabilities,
+  type Capabilities,
+  type CapabilitiesResponse,
+  type UseCapabilitiesOptions,
+} from './useCapabilities';
 
 export {default as useDebouncedValue} from './useDebouncedValue';

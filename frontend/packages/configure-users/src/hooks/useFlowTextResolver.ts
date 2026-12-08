@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {resolveFlowTemplateLiterals, useThunderID} from '@thunderid/react';
-import {useCallback} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 
 /**
@@ -20,7 +20,20 @@ import {useTranslation} from 'react-i18next';
  */
 export default function useFlowTextResolver(): (text?: string) => string | undefined {
   const {meta} = useThunderID();
-  const {t} = useTranslation();
+  const {t, i18n} = useTranslation();
+  // Translations of the runtime arrive after the page is first drawn. react-i18next does not redraw on added
+  // resources by default, so the labels would stay as keys until something else redraws the page.
+  const [loaded, setLoaded] = useState(0);
+
+  useEffect(() => {
+    const onAdded = (): void => setLoaded((count) => count + 1);
+
+    i18n.on('added', onAdded);
+
+    return () => {
+      i18n.off('added', onAdded);
+    };
+  }, [i18n]);
 
   return useCallback(
     (text?: string): string | undefined =>
@@ -30,6 +43,7 @@ export default function useFlowTextResolver(): (text?: string) => string | undef
             t: (key: string): string => t(key.replace('.', ':')),
           })
         : undefined,
-    [meta, t],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [meta, t, loaded],
   );
 }

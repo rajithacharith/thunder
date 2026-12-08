@@ -7,7 +7,6 @@
 # package_quickstart) need from the environment, and the helpers both scripts share, so neither
 # carries them.
 
-AUTH_DP_PORT=8091
 DP_PORT=8090
 CP_PORT=8095
 
@@ -40,9 +39,9 @@ trust_gateway_key() {
 }
 
 # export_console_urls exports the console redirect URIs the bootstrap resources are templated with:
-# CP_CONSOLE_URL for the CP_CONSOLE application on auth-dp, and ADMIN_CONSOLE_URL for the
+# CP_CONSOLE_URL for the CP_CONSOLE application on the Data Plane, and ADMIN_CONSOLE_URL for the
 # ADMIN_CONSOLE application on the Data Plane and the Control Plane. Call it before the first
-# plane's setup runs, since auth-dp's bootstrap already needs CP_CONSOLE_URL. A value already in
+# plane's setup runs, since the Data Plane's bootstrap already needs CP_CONSOLE_URL. A value already in
 # the environment is kept, which is how build.sh's dev run points the consoles at their dev servers.
 export_console_urls() {
     export CP_CONSOLE_URL="${CP_CONSOLE_URL:-https://localhost:$CP_PORT/console}"
@@ -59,51 +58,6 @@ export_dp_ca_certificate() {
     local dp_cert
     dp_cert="$(cat dp/config/certs/server.cert)"
     export DP_CA_CERTIFICATE="${dp_cert//$'\n'/\\n}"
-}
-
-# seed_dp_values sets the values auto-apply needs on the managed Data Plane before any write has
-# captured them.
-#
-# Auto-apply (and a manual Capture/Apply, for that matter) refuses every sweep with "the gateway
-# does not hold every value this version refers to" until each value a version names exists on the
-# gateway. Two come from the Control Plane's own bootstrap, which runs while the Data Plane is not
-# up to capture them to:
-#
-#   - the ClientID and redirect URIs of the ADMIN_CONSOLE application
-#     (quickstart/bootstrap/dp-cp/04-quickstart-admin-console.yaml). The redirect URIs are a list,
-#     so the variable holds a JSON array;
-#   - the identifier of the System resource server, which a gateway holds for itself and is
-#     the Data Plane's own MCP URL;
-#   - the Service Desk Admin's password. A version carries that user to the Data Plane like any
-#     other, and the Data Plane fills its password in from this secret. The pack gives that user
-#     the ID 01900000-0000-7000-8000-0000000000f3 (build.sh renames the default admin), and the
-#     secret is named after the ID.
-#
-# All are set directly on the gateway's own stores. Needs SERVICE_DESK_USERNAME and
-# SERVICE_DESK_PASSWORD to be exported.
-seed_dp_values() {
-    local ready=false
-    for _ in $(seq 1 60); do
-        if curl -sk -f -o /dev/null "https://localhost:$DP_PORT/health/readiness"; then ready=true; break; fi
-        sleep 0.5
-    done
-    if [ "$ready" != "true" ]; then
-        echo "❌ The Data Plane did not become ready, so its bootstrap values were not seeded."
-        return 1
-    fi
-    local failed=false password_json
-    dp_put() {
-        curl -sk -f -o /dev/null -X PUT "https://localhost:$DP_PORT$1" \
-            -H "API-Key: $QUICKSTART_GATEWAY_KEY" \
-            -H "Content-Type: application/json" \
-            -d "$2" || { echo "❌ Failed to seed $1 on the Data Plane."; failed=true; }
-    }
-    dp_put "/variables/APPLICATION__019000000000700080000000000000F1__CLIENT_ID" '{"value":"ADMIN_CONSOLE"}'
-    dp_put "/variables/APPLICATION__019000000000700080000000000000F1__REDIRECT_URIS" "{\"value\":\"[\\\"$ADMIN_CONSOLE_URL\\\"]\"}"
-    dp_put "/variables/RESOURCE_SERVER__01900000000070008000000000000020__IDENTIFIER" "{\"value\":\"https://localhost:$DP_PORT/mcp\"}"
-    password_json="$(printf '%s' "$SERVICE_DESK_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-    dp_put "/secrets/USER__019000000000700080000000000000F3__PASSWORD" "{\"value\":\"$password_json\"}"
-    [ "$failed" != "true" ]
 }
 
 # Stopping by port, not by the PID of the subshell that launched it: start.sh/start-cp.sh each

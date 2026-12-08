@@ -304,9 +304,8 @@ paths:
                       defaultValue: "The system organization unit is shared by every project and cannot belong to one"
         "403":
           description: |
-            The caller may not create an organization unit under the parent. On a data plane, no token
-            creates a root organization unit, whatever its permissions: only an import with the
-            management API key does.
+            The caller may not create an organization unit under the parent. On a data plane, only a token with the root `system` permission creates a root organization unit, or an import with the
+            management API key.
           content:
             application/json:
               schema:
@@ -541,9 +540,8 @@ paths:
           description: |
             The caller may not update the organization unit. Moving it also needs the permission to
             create an organization unit beneath its new parent, or at the root for a move to the root.
-            On a data plane, no token moves an organization
-            unit to the root, whatever its permissions: only an import with the management API key
-            does.
+            On a data plane, only a token with the root `system` permission moves an organization
+            unit to the root, or an import with the management API key.
           content:
             application/json:
               schema:
@@ -1204,9 +1202,8 @@ paths:
           description: |
             The caller may not update the organization unit. Moving it also needs the permission to
             create an organization unit beneath its new parent, or at the root for a move to the root.
-            On a data plane, no token moves an organization
-            unit to the root, whatever its permissions: only an import with the management API key
-            does.
+            On a data plane, only a token with the root `system` permission moves an organization
+            unit to the root, or an import with the management API key.
           content:
             application/json:
               schema:

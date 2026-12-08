@@ -1,0 +1,19 @@
+# Quickstart-only: packaged into the managed Data Plane alone, next to the Control Plane resource
+# server that build.sh's package_quickstart copies in from backend/cmd/cpserver/idp-bootstrap. The
+# Data Plane signs operators into the Control Plane's console, so it grants the default
+# Administrators group, which holds the quickstart's admin account, the system root of that
+# resource server. That is what makes the token the admin receives one the Control Plane accepts.
+# The Control Plane never holds this role, and a sync leaves resources only the Data Plane has
+# untouched. The same account signs into the Data Plane's Admin Console through the default role.
+resource_type: role
+id: 01900000-0000-7000-8000-0000000000f6
+name: Control Plane Administrator
+description: Control Plane administrator role with full permissions
+ouHandle: default
+permissions:
+  - resourceServerId: 01900000-0000-7000-8000-000000000021
+    permissions:
+      - system
+assignments:
+  - id: 01900000-0000-7000-8000-000000000040
+    type: group

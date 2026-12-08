@@ -23,6 +23,10 @@ import (
 const (
 	// ControlPlaneBinaryPath is where build_cp_backend leaves the Control Plane binary.
 	ControlPlaneBinaryPath = "../../target/out/.build/thunderid-cp"
+	// ControlPlaneBootstrapPath holds the resources the Control Plane bootstraps: its default project. The
+	// all-in-one server's default resources are for a deployment that holds identity configuration, which
+	// the Control Plane does not.
+	ControlPlaneBootstrapPath = "../../backend/cmd/cpserver/bootstrap"
 	// ControlPlaneDeploymentYamlPath is the configuration the Control Plane suite runs with.
 	ControlPlaneDeploymentYamlPath = "./resources/controlplane/deployment.yaml"
 
@@ -97,7 +101,8 @@ func UseControlPlane() {
 }
 
 // InstallControlPlaneBinary puts the Control Plane binary where the server binary was, so setup.sh,
-// StartServer and StopServer drive it unchanged.
+// StartServer and StopServer drive it unchanged, and gives setup.sh the Control Plane's own bootstrap
+// resources in place of the all-in-one server's.
 func InstallControlPlaneBinary() error {
 	ensureInitialized()
 	source := ControlPlaneBinaryPath
@@ -111,7 +116,38 @@ func InstallControlPlaneBinary() error {
 	if err := copyFile(source, dest); err != nil {
 		return fmt.Errorf("failed to install the control plane binary: %w", err)
 	}
-	return os.Chmod(dest, 0o755)
+	if err := os.Chmod(dest, 0o755); err != nil {
+		return err
+	}
+	return installControlPlaneBootstrap()
+}
+
+// installControlPlaneBootstrap replaces the resource files in the product's bootstrap directory with the
+// Control Plane's, so the bootstrap creates the default project and nothing the Control Plane cannot hold.
+func installControlPlaneBootstrap() error {
+	bootstrapDir := filepath.Join(extractedProductHome, "bootstrap")
+	existing, err := filepath.Glob(filepath.Join(bootstrapDir, "*.yaml"))
+	if err != nil {
+		return err
+	}
+	for _, file := range existing {
+		if err := os.Remove(file); err != nil {
+			return fmt.Errorf("failed to clear the bootstrap resources of the product: %w", err)
+		}
+	}
+	sources, err := filepath.Glob(filepath.Join(ControlPlaneBootstrapPath, "*.yaml"))
+	if err != nil {
+		return err
+	}
+	if len(sources) == 0 {
+		return fmt.Errorf("no control plane bootstrap resources found in %s", ControlPlaneBootstrapPath)
+	}
+	for _, source := range sources {
+		if err := copyFile(source, filepath.Join(bootstrapDir, filepath.Base(source))); err != nil {
+			return fmt.Errorf("failed to install the control plane bootstrap resources: %w", err)
+		}
+	}
+	return nil
 }
 
 // TrustedIssuer is the identity provider the Control Plane trusts for management tokens. The Control

@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
 type importOutcome struct {
@@ -40,31 +38,6 @@ func (ts *ProjectAPITestSuite) TestBootstrapCreatesTheDefaultProject() {
 	ts.Equal("Default", defaultProject.DisplayName)
 }
 
-// A root organization unit imported in a project without a project document creates no project, and an
-// export of organization units alone carries no project.
-func (ts *ProjectAPITestSuite) TestOUImportCreatesNoProject() {
-	rootID := "019a0000-0000-7000-8000-0000000001a0"
-	_ = testutils.DeleteOrganizationUnit(rootID)
-	ts.importContent(fmt.Sprintf(
-		"resource_type: organization_unit\nid: %s\nhandle: %s\nname: Imported\nprojectId: %s\n",
-		rootID, ts.handle("imported"), defaultProjectID))
-	ts.ous = append(ts.ous, rootID)
-	ts.Nil(ts.projectWithHandle(ts.handle("imported")), "only a declared project is imported")
-
-	body, err := json.Marshal(map[string]any{"organizationUnits": []string{rootID}})
-	ts.Require().NoError(err)
-	status, resp := ts.do(http.MethodPost, "/export", string(body))
-	ts.Require().Equal(http.StatusOK, status, resp)
-	var exported struct {
-		Resources string `json:"resources"`
-	}
-	ts.Require().NoError(json.Unmarshal([]byte(resp), &exported))
-	ts.Contains(exported.Resources, "resource_type: organization_unit")
-	ts.NotContains(exported.Resources, "resource_type: project")
-}
-
-// A declared project keeps the ID another system gave it and creates no organization unit. Importing it
-// again updates it in place.
 func (ts *ProjectAPITestSuite) TestImportedProjectKeepsItsID() {
 	projectID := "019a0000-0000-7000-8000-0000000002a0"
 	ts.do(http.MethodDelete, "/projects/"+projectID, "")
@@ -88,36 +61,6 @@ func (ts *ProjectAPITestSuite) TestImportedProjectKeepsItsID() {
 	ts.Equal(imported.CreatedAt, renamed.CreatedAt)
 }
 
-// An exported project carries its ID, so importing the export brings the project back with the same ID.
-func (ts *ProjectAPITestSuite) TestExportedProjectImportsWithTheSameID() {
-	projectID := "019a0000-0000-7000-8000-0000000002c0"
-	ts.do(http.MethodDelete, "/projects/"+projectID, "")
-	created := ts.create(fmt.Sprintf(`{"id":%q,"handle":%q,"displayName":"Round trip"}`, projectID,
-		ts.handle("roundtrip")))
-
-	body, err := json.Marshal(map[string]any{"projects": []string{created.ID}})
-	ts.Require().NoError(err)
-	status, resp := ts.do(http.MethodPost, "/export", string(body))
-	ts.Require().Equal(http.StatusOK, status, resp)
-	var exported struct {
-		Resources string `json:"resources"`
-	}
-	ts.Require().NoError(json.Unmarshal([]byte(resp), &exported))
-	ts.Contains(exported.Resources, "resource_type: project")
-	ts.Contains(exported.Resources, "id: "+created.ID)
-	ts.NotContains(exported.Resources, "rootOuId")
-
-	status, resp = ts.do(http.MethodDelete, "/projects/"+created.ID, "")
-	ts.Require().Equal(http.StatusNoContent, status, resp)
-
-	ts.importContent(exported.Resources)
-	var imported project
-	ts.Require().Equal(http.StatusOK, ts.getJSON("/projects/"+created.ID, &imported))
-	ts.Equal(created.Handle, imported.Handle)
-	ts.Equal("Round trip", imported.DisplayName)
-}
-
-// A dry run reports whether each declared project would be created or updated, and changes nothing.
 func (ts *ProjectAPITestSuite) TestProjectImportDryRun() {
 	var defaultProject project
 	ts.Require().Equal(http.StatusOK, ts.getJSON("/projects/"+defaultProjectID, &defaultProject))
@@ -174,20 +117,6 @@ func (ts *ProjectAPITestSuite) TestImportedProjectConflicts() {
 	ts.Equal(http.StatusNotFound, status)
 }
 
-// Exporting every project includes the Default project.
-func (ts *ProjectAPITestSuite) TestExportAllProjects() {
-	status, resp := ts.do(http.MethodPost, "/export", `{"projects":["*"]}`)
-	ts.Require().Equal(http.StatusOK, status, resp)
-	var exported struct {
-		Resources string `json:"resources"`
-	}
-	ts.Require().NoError(json.Unmarshal([]byte(resp), &exported))
-	ts.Contains(exported.Resources, "id: "+defaultProjectID)
-	ts.NotContains(exported.Resources, "rootOuId")
-}
-
-// importContent imports YAML resources with upsert, as the bootstrap does, and requires every one to
-// succeed.
 func (ts *ProjectAPITestSuite) importContent(content string) {
 	outcome := ts.importWith(content, true, false)
 	ts.Require().Equal(0, outcome.Summary.Failed, outcome.Results)
@@ -228,37 +157,4 @@ func (ts *ProjectAPITestSuite) projectWithHandle(handle string) *project {
 		}
 	}
 	return nil
-}
-
-// An exported application and agent carry their project, so importing the export brings them back in
-// the same project.
-func (ts *ProjectAPITestSuite) TestExportedApplicationAndAgentKeepTheirProject() {
-	created := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Export"}`, ts.handle("export")))
-	app := ts.createApp(ts.appBody("exported", `"projectId":%q`, created.ID))
-	// The agent is owned by the application, which the import restores first, so its local owner
-	// exists when the agent is imported.
-	agent := ts.createAgent(ts.agentBody("exported", `"projectId":%q,"owner":{"id":%q}`, created.ID, app.ID))
-
-	body, err := json.Marshal(map[string]any{"applications": []string{app.ID}, "agents": []string{agent.ID}})
-	ts.Require().NoError(err)
-	status, resp := ts.do(http.MethodPost, "/export", string(body))
-	ts.Require().Equal(http.StatusOK, status, resp)
-	var exported struct {
-		Resources string `json:"resources"`
-	}
-	ts.Require().NoError(json.Unmarshal([]byte(resp), &exported))
-	ts.Equal(2, strings.Count(exported.Resources, "projectId: "+created.ID), exported.Resources)
-
-	status, resp = ts.do(http.MethodDelete, "/applications/"+app.ID, "")
-	ts.Require().Equal(http.StatusNoContent, status, resp)
-	status, resp = ts.do(http.MethodDelete, "/agents/"+agent.ID, "")
-	ts.Require().Equal(http.StatusNoContent, status, resp)
-
-	ts.importContent(exported.Resources)
-	var importedApp projectApplication
-	ts.Require().Equal(http.StatusOK, ts.getJSON("/applications/"+app.ID, &importedApp))
-	ts.Equal(created.ID, importedApp.ProjectID)
-	var importedAgent projectAgent
-	ts.Require().Equal(http.StatusOK, ts.getJSON("/agents/"+agent.ID, &importedAgent))
-	ts.Equal(created.ID, importedAgent.ProjectID)
 }

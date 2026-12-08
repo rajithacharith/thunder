@@ -138,7 +138,7 @@ var observabilitySvc observability.ObservabilityServiceInterface
 func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterface,
 	auditBus eventbus.EventBusInterface) (
 	jwt.JWTServiceInterface, kmprovider.RuntimeCryptoProvider, importer.ImportServiceInterface, *mcpsdk.Server,
-	backchannel.DispatcherInterface, identitygovernance.LockNotifierInterface, gateway.StopperInterface) {
+	backchannel.DispatcherInterface, identitygovernance.LockNotifierInterface) {
 	logger := log.GetLogger()
 
 	// Service registration runs during application startup, outside any request.
@@ -159,12 +159,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	runtime := config.GetServerRuntime()
 	joseCfg := joseconfig.Config{
-		Issuer:         runtime.Config.JWT.Issuer,
-		ValidityPeriod: runtime.Config.JWT.ValidityPeriod,
-		Audience:       runtime.Config.JWT.Audience,
-		PreferredKeyID: runtime.Config.JWT.PreferredKeyID,
-		Leeway:         runtime.Config.JWT.Leeway,
-		JWKSCacheTTL:   time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		Issuer:                  runtime.Config.JWT.Issuer,
+		ValidityPeriod:          runtime.Config.JWT.ValidityPeriod,
+		Audience:                runtime.Config.JWT.Audience,
+		PreferredKeyID:          runtime.Config.JWT.PreferredKeyID,
+		Leeway:                  runtime.Config.JWT.Leeway,
+		JWKSCacheTTL:            time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		TrustedIssuerCACertFile: runtime.Config.Server.SecurityConfig.TrustedIssuer.CACertFile,
 	}
 	// Calls to destinations an administrator configures, such as identity providers and their JWKS,
 	// notification providers and HTTP request steps, go through clients from this factory, which refuse
@@ -627,11 +628,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
-	// The gateways this control plane administers. Registration is bounded by server.max_gateways,
-	// which is one unless a deployment raises it.
-	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, exportService, nil, exporters, nil,
-		serverConfigService, nil, auditBus, outboundClients,
-		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
+	// The registry of gateways. Registration is bounded by gateway.max_gateways.
+	gatewayService, err := gateway.InitializeRegistry(mux, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
 
 	// Initialize import service
@@ -728,7 +726,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	healthSvc := healthcheckservice.Initialize(dbprovider.GetDBProvider(), dbprovider.GetRedisProvider())
 	services.NewHealthCheckService(mux, healthSvc)
 
-	return jwtService, runtimeCryptoSvc, importService, mcpServer, dispatcher, lockNotifier, gatewayStopper
+	return jwtService, runtimeCryptoSvc, importService, mcpServer, dispatcher, lockNotifier
 }
 
 // initAttestationProvider initializes the platform attestation provider, terminating server startup

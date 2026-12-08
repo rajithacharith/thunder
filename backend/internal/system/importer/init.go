@@ -108,6 +108,31 @@ func Initialize(
 	return service, nil
 }
 
+// InitializeControlPlane wires an importer that holds only what a control plane keeps: projects, the
+// runtimes it knows about, and the server configuration it serves its console with. A document of any
+// other resource type is refused as unsupported, so the bootstrap can create the default project and
+// register the managed runtime through it. bus is required, as for Initialize.
+func InitializeControlPlane(
+	mux *http.ServeMux,
+	serverConfigService serverconfig.ServerConfigService,
+	gatewayService gateway.ServiceInterface,
+	projectService ProjectAdapter,
+	bus eventbus.EventBusInterface,
+) (ImportServiceInterface, error) {
+	if bus == nil {
+		return nil, errNilEventBus
+	}
+	service := &importService{
+		serverConfigService: serverConfigService,
+		gatewayService:      gatewayService,
+		projectService:      projectService,
+		bus:                 bus,
+		managed:             managedresource.GetStore(),
+	}
+	registerRoutes(mux, newImportHandler(service))
+	return service, nil
+}
+
 func registerRoutes(mux *http.ServeMux, importHandler *importHandler) {
 	opts := middleware.CORSOptions{
 		AllowedMethods:   []string{"POST"},

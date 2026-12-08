@@ -130,6 +130,39 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.Expor
 	return service, versions.unusedValues, nil
 }
 
+// InitializeRegistry registers only the gateway registry: the list of gateways and the endpoints that
+// register, read, change and remove one. It starts none of the configuration versions, apply, value capture or
+// store services, so a deployment that only keeps the list of gateways serves nothing else.
+func InitializeRegistry(mux *http.ServeMux, bus eventbus.EventBusInterface) (ServiceInterface, error) {
+	if bus == nil {
+		return nil, errNilEventBus
+	}
+	var (
+		gatewayStore storeInterface
+		fileStore    *gatewayFileStore
+	)
+
+	switch getGatewayStoreMode() {
+	case serverconst.StoreModeDeclarative:
+		fileStore = newFileStore()
+		gatewayStore = fileStore
+	case serverconst.StoreModeComposite:
+		fileStore = newFileStore()
+		gatewayStore = newCompositeStore(fileStore, newStore())
+	default:
+		gatewayStore = newStore()
+	}
+
+	service := newService(gatewayStore, newPipeline(), bus)
+	registerRoutes(mux, newHandler(service))
+	if fileStore != nil {
+		if err := loadDeclarativeGateways(fileStore); err != nil {
+			return service, err
+		}
+	}
+	return service, nil
+}
+
 func registerRoutes(mux *http.ServeMux, h *handler) {
 	noContent := func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

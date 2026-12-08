@@ -59,6 +59,27 @@ describe('useCapabilities', () => {
     expect(result.current.can('flow')).toBe(false);
   });
 
+  it('reads from another server when given its base URL', async () => {
+    mockHttpRequest.mockResolvedValue({data: response});
+    const {result} = renderHook(() => useCapabilities({baseUrl: 'https://cp.example.com/gateways/gw-1/proxy'}));
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://cp.example.com/gateways/gw-1/proxy/capabilities'}),
+    );
+    expect(result.current.can('app')).toBe(true);
+  });
+
+  it('reads nothing while disabled', () => {
+    const {result} = renderHook(() => useCapabilities({enabled: false}));
+
+    expect(mockHttpRequest).not.toHaveBeenCalled();
+    expect(result.current.can('app')).toBe(false);
+  });
+
   it('waits for sign-in before reading', () => {
     mockIsSignedIn = false;
     const {result} = renderHook(() => useCapabilities());

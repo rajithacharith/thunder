@@ -1,0 +1,75 @@
+# Quickstart-only: packaged into the managed Data Plane alone, not the Control Plane. The Data
+# Plane is also what signs operators into the Control Plane's console, so it carries the console's
+# OAuth2 client here. It is not a synced resource: the Control Plane never holds it, and a sync
+# leaves resources only the Data Plane has untouched. It is in the default project, like the Data
+# Plane's own Admin Console application, so both consoles' clients are listed there.
+# CP_CONSOLE_URL is the Control Plane's console URL, exported by quickstart/setup.sh.
+resource_type: application
+id: 01900000-0000-7000-8000-0000000000f2
+name: Control Plane Console
+description: Sign-in client of the Control Plane console
+type: browser
+ouId: 01900000-0000-7000-8000-000000000001
+projectId: 01900000-0000-7000-8000-000000000002
+url: "{{ .CP_CONSOLE_URL }}"
+logoUrl: "avatar:shape=rounded,variant=anonymous_entity,content=cube,colors=0"
+authFlowId: 01900000-0000-7000-8000-000000000068
+registrationFlowId: 01900000-0000-7000-8000-000000000069
+isRegistrationFlowEnabled: false
+signOutFlowId: 01900000-0000-7000-8000-00000000006a
+recoveryFlowId: 01900000-0000-7000-8000-000000000070
+isRecoveryFlowEnabled: false
+allowedUserTypes:
+  - person
+inboundAuthConfig:
+  - type: oauth2
+    config:
+      clientId: CP_CONSOLE
+      redirectUris:
+        - "{{ .CP_CONSOLE_URL }}"
+      postLogoutRedirectUris:
+        - "{{ .CP_CONSOLE_URL }}"
+      grantTypes:
+        - authorization_code
+        - refresh_token
+      responseTypes:
+        - code
+      pkceRequired: true
+      tokenEndpointAuthMethod: none
+      publicClient: true
+      token:
+        accessToken:
+          userConfig:
+            validityPeriod: 3600
+            attributes:
+              - given_name
+              - family_name
+              - email
+              - groups
+              - name
+              - ouId
+        idToken:
+          validityPeriod: 3600
+          userAttributes:
+            - given_name
+            - family_name
+            - email
+            - groups
+            - name
+            - ouId
+      scopeClaims:
+        profile:
+          - name
+          - given_name
+          - family_name
+          - picture
+        email:
+          - email
+          - email_verified
+        phone:
+          - phone_number
+          - phone_number_verified
+        group:
+          - groups
+        ou:
+          - ouId

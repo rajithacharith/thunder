@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {afterEach, describe, it, expect, vi} from 'vitest';
+import {describe, it, expect} from 'vitest';
 import RouteConfig, {projectRouteConfig, ROUTE_SEGMENTS} from '../RouteConfig';
 
 describe('RouteConfig', () => {
@@ -10,13 +10,7 @@ describe('RouteConfig', () => {
     expect(RouteConfig.gateways.detail('gw-1')).toBe('/gateways/gw-1');
   });
 
-  it('deploy builds paths from the segment, escaping the gateway id', () => {
-    expect(RouteConfig.deploy.list()).toBe('/deploy');
-    expect(RouteConfig.deploy.explore('gw 1')).toBe('/deploy/gateways/gw%201/explore');
-    expect(RouteConfig.deploy.values('gw-1')).toBe('/deploy/gateways/gw-1/values');
-    expect(RouteConfig.deploy.gateway('gw 1')).toBe('/deploy/gateways/gw%201');
-    expect(RouteConfig.deploy.gateway('gw-1')).toBe('/deploy/gateways/gw-1');
-    expect(RouteConfig.deploy.project?.('p-1')).toBe('/projects');
+  it('projects builds a project home path', () => {
     expect(RouteConfig.projects.home('my shop')).toBe('/project/my%20shop');
     expect(RouteConfig.projects.home('shop', '/applications')).toBe('/project/shop/applications');
   });
@@ -161,37 +155,15 @@ describe('RouteConfig', () => {
     expect(inShop.applications.list()).toBe('/project/shop/applications');
     expect(inShop.groups.detail('group-1')).toBe('/project/shop/groups/group-1');
     expect(inShop.notificationTemplates.channel('email')).toBe('/project/shop/notification-templates/email');
-    expect(inShop.deploy.gateway('gw-1')).toBe('/project/shop/deploy/gateways/gw-1');
-    expect(inShop.deploy.project?.('p-shop')).toBe('/project/shop');
     expect(inShop.connections.list()).toBe('/connections');
     expect(inShop.projects.list()).toBe('/projects');
     expect(inShop.home.list()).toBe('/home');
     // The organization's own configuration is untouched.
     expect(RouteConfig.applications.list()).toBe('/applications');
-    expect(RouteConfig.deploy.project?.('p-shop')).toBe('/projects');
   });
 
   it('every builder derives its path from ROUTE_SEGMENTS rather than a separate literal', () => {
     expect(RouteConfig.organizationUnits.list()).toBe(`/${ROUTE_SEGMENTS.organizationUnits}`);
     expect(RouteConfig.users.list()).toBe(`/${ROUTE_SEGMENTS.users}`);
-  });
-
-  describe('with the gateway page path the deployment sets', () => {
-    const runtimeConfig = window.__THUNDERID_RUNTIME_CONFIG__;
-
-    afterEach(() => {
-      window.__THUNDERID_RUNTIME_CONFIG__ = runtimeConfig;
-      vi.resetModules();
-    });
-
-    it("places a gateway's page there, within a project too", async () => {
-      window.__THUNDERID_RUNTIME_CONFIG__ = {...runtimeConfig!, deploy: {gateway_path: 'environments'}};
-      vi.resetModules();
-      const {default: configured} = await import('../RouteConfig');
-
-      expect(configured.deploy.gateway('gw-1')).toBe('/environments/gw-1');
-      // The explorer and values pages stay where they are.
-      expect(configured.deploy.explore('gw-1')).toBe('/deploy/gateways/gw-1/explore');
-    });
   });
 });

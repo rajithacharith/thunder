@@ -2,31 +2,77 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useQuery} from '@tanstack/react-query';
-import {useConfig} from '@thunderid/contexts';
+import {useHiddenResources} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import {useTranslation} from 'react-i18next';
+import useDataPlane, {type DataPlaneStatus} from './useDataPlane';
 
-/** Reads how many of a listed resource there are, from a list of one. */
-export function useCountReader(): (path: string) => Promise<number> {
+/** How many of a listed resource are read to tell which are hidden: more than a project is meant to hold. */
+const LISTED_PAGE = 100;
+
+/** The part of a list's answer that a count reads. */
+interface CountedList {
+  totalResults?: number;
+  applications?: {id?: string; clientId?: string}[];
+  resourceServers?: {id?: string; identifier?: string}[];
+}
+
+/** What a count reads, and from where. */
+interface CountReader {
+  /** Reads how many of a listed resource, at a path of the gateway, there are. */
+  read: (path: string) => Promise<number>;
+  /** Whether the selected gateway is known, and so whether a count can be read yet. */
+  status: DataPlaneStatus;
+  /** Tells one gateway's counts from another's in a cache. */
+  key: string;
+}
+
+/**
+ * Reads how many of a listed resource the selected gateway holds, which is where the resources are. The
+ * applications and resource servers the console keeps from view are not counted, so a count is what the list
+ * beneath it shows.
+ */
+export function useCountReader(): CountReader {
   const {http} = useThunderID();
-  const {getServerUrl} = useConfig();
-  return async (path: string): Promise<number> => {
+  const {status, serverUrl = ''} = useDataPlane();
+  const {isHiddenApplication, isHiddenResourceServer, isHiddenResource} = useHiddenResources();
+
+  const read = async (path: string): Promise<number> => {
+    const kind = path.split(/[/?]/)[1];
     const separator = path.includes('?') ? '&' : '?';
+    // These two are counted from their list, to leave the hidden ones out; the rest need only their total.
+    const listed = kind === 'applications' || kind === 'resource-servers';
     const response = (await http.request({
-      url: `${getServerUrl()}${path}${separator}limit=1&offset=0`,
+      url: `${serverUrl}${path}${separator}limit=${listed ? LISTED_PAGE : 1}&offset=0`,
       method: 'GET',
-    } as unknown as Parameters<typeof http.request>[0])) as {data: {totalResults?: number}};
-    return response.data.totalResults ?? 0;
+    } as unknown as Parameters<typeof http.request>[0])) as {data: CountedList};
+    const {totalResults = 0, applications = [], resourceServers = []} = response.data;
+
+    if (kind === 'applications') {
+      const hidden = applications.filter(
+        (application) => isHiddenApplication(application.clientId) || isHiddenResource('application', application.id),
+      );
+      return totalResults - hidden.length;
+    }
+    if (kind === 'resource-servers') {
+      const hidden = resourceServers.filter(
+        (server) => isHiddenResourceServer(server.identifier) || isHiddenResource('resource_server', server.id),
+      );
+      return totalResults - hidden.length;
+    }
+    return totalResults;
   };
+
+  return {read, status, key: serverUrl};
 }
 
 /** How many of a listed resource there are, once a path is known. */
 function useCount(path: string | undefined): number | undefined {
-  const read = useCountReader();
+  const {read, status, key} = useCountReader();
   return useQuery<number>({
-    queryKey: ['organization-home-count', path],
+    queryKey: ['organization-home-count', key, path],
     queryFn: () => read(path ?? ''),
-    enabled: path !== undefined,
+    enabled: path !== undefined && status === 'ready',
     retry: false,
     staleTime: 60_000,
   }).data;

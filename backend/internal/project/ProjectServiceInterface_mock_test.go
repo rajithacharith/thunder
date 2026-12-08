@@ -47,46 +47,6 @@ func (_m *ProjectServiceInterfaceMock) EXPECT() *ProjectServiceInterfaceMock_Exp
 	return &ProjectServiceInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
-// AddResourceCheck provides a mock function for the type ProjectServiceInterfaceMock
-func (_mock *ProjectServiceInterfaceMock) AddResourceCheck(check ResourceCheck) {
-	_mock.Called(check)
-	return
-}
-
-// ProjectServiceInterfaceMock_AddResourceCheck_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddResourceCheck'
-type ProjectServiceInterfaceMock_AddResourceCheck_Call struct {
-	*mock.Call
-}
-
-// AddResourceCheck is a helper method to define mock.On call
-//   - check ResourceCheck
-func (_e *ProjectServiceInterfaceMock_Expecter) AddResourceCheck(check any) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
-	return &ProjectServiceInterfaceMock_AddResourceCheck_Call{Call: _e.mock.On("AddResourceCheck", check)}
-}
-
-func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) Run(run func(check ResourceCheck)) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 ResourceCheck
-		if args[0] != nil {
-			arg0 = args[0].(ResourceCheck)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) Return() *ProjectServiceInterfaceMock_AddResourceCheck_Call {
-	_c.Call.Return()
-	return _c
-}
-
-func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) RunAndReturn(run func(check ResourceCheck)) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
-	_c.Run(run)
-	return _c
-}
-
 // CheckProjectDeletion provides a mock function for the type ProjectServiceInterfaceMock
 func (_mock *ProjectServiceInterfaceMock) CheckProjectDeletion(ctx context.Context, id string) *common.ServiceError {
 	ret := _mock.Called(ctx, id)
@@ -717,71 +677,6 @@ func (_c *ProjectServiceInterfaceMock_UpdateProject_Call) Return(project *Projec
 }
 
 func (_c *ProjectServiceInterfaceMock_UpdateProject_Call) RunAndReturn(run func(ctx context.Context, id string, request ProjectRequest) (*Project, *common.ServiceError)) *ProjectServiceInterfaceMock_UpdateProject_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ValidateProjectOU provides a mock function for the type ProjectServiceInterfaceMock
-func (_mock *ProjectServiceInterfaceMock) ValidateProjectOU(ctx context.Context, projectID string, ouID string) *common.ServiceError {
-	ret := _mock.Called(ctx, projectID, ouID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ValidateProjectOU")
-	}
-
-	var r0 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *common.ServiceError); ok {
-		r0 = returnFunc(ctx, projectID, ouID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*common.ServiceError)
-		}
-	}
-	return r0
-}
-
-// ProjectServiceInterfaceMock_ValidateProjectOU_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateProjectOU'
-type ProjectServiceInterfaceMock_ValidateProjectOU_Call struct {
-	*mock.Call
-}
-
-// ValidateProjectOU is a helper method to define mock.On call
-//   - ctx context.Context
-//   - projectID string
-//   - ouID string
-func (_e *ProjectServiceInterfaceMock_Expecter) ValidateProjectOU(ctx any, projectID any, ouID any) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
-	return &ProjectServiceInterfaceMock_ValidateProjectOU_Call{Call: _e.mock.On("ValidateProjectOU", ctx, projectID, ouID)}
-}
-
-func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) Run(run func(ctx context.Context, projectID string, ouID string)) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) Return(serviceError *common.ServiceError) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
-	_c.Call.Return(serviceError)
-	return _c
-}
-
-func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) RunAndReturn(run func(ctx context.Context, projectID string, ouID string) *common.ServiceError) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
 	_c.Call.Return(run)
 	return _c
 }

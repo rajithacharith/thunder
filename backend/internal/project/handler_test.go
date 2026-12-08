@@ -228,7 +228,6 @@ func (suite *ProjectHandlerTestSuite) TestHandleProjectDeletionCheckRequest() {
 		wantCode int
 	}{
 		{"deletable", nil, http.StatusNoContent},
-		{"not empty", &ErrorProjectNotEmpty, http.StatusConflict},
 		{"not found", &ErrorProjectNotFound, http.StatusNotFound},
 	}
 	for _, c := range cases {
@@ -257,7 +256,6 @@ func (suite *ProjectHandlerTestSuite) TestWriteProjectErrorStatusMapping() {
 		{ErrorProjectNotFound, http.StatusNotFound},
 		{ErrorProjectIDConflict, http.StatusConflict},
 		{ErrorHandleConflict, http.StatusConflict},
-		{ErrorProjectNotEmpty, http.StatusConflict},
 		{tidcommon.ErrorUnauthorized, http.StatusForbidden},
 		{ErrorInvalidDisplayName, http.StatusBadRequest},
 		{tidcommon.InternalServerError, http.StatusInternalServerError},

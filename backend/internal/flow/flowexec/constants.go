@@ -29,6 +29,8 @@ const (
 
 	// adminInitiatedSubjectInput is the start input naming the user an administrator-initiated flow is for.
 	adminInitiatedSubjectInput = "subject"
+	// boundProjectInput is the start input naming the project an administrator onboards a user or agent into.
+	boundProjectInput = "projectId"
 )
 
 // authorizationParams are the inputs that name the permissions the authorization step evaluates. A flow takes

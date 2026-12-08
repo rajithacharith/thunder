@@ -3398,8 +3398,10 @@ func (s *EngineTestSuite) TestExecuteNodePackage_IncompleteExitClearsNodeScopeBe
 		"the consumed input stays recorded for the request after the one time use cleanup")
 }
 
-// A node reads the bound subject; a write on its node context never reaches the engine.
-func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes() {
+// runBoundValueTest runs a node that reads one bound value of the flow and tries to change it, and returns what the
+// node read and what the engine holds afterwards.
+func (s *EngineTestSuite) runBoundValueTest(executionID string, read func(*providers.NodeContext) string,
+	write func(*providers.NodeContext), bind func(*EngineContext)) (seen string, ctx *EngineContext) {
 	t := s.T()
 	mockGraph := coremock.NewGraphInterfaceMock(t)
 	mockGraph.On("HasSegments").Return(false).Maybe()
@@ -3411,11 +3413,10 @@ func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes(
 	mockNode.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
 	mockNode.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
 	mockNode.On("ShouldExecute", mock.Anything).Return(true)
-	var seen string
 	mockNode.On("Execute", mock.Anything).Run(func(args mock.Arguments) {
 		nodeCtx := args.Get(0).(*providers.NodeContext)
-		seen = nodeCtx.GetBoundSubject()
-		nodeCtx.SetBoundSubject("user-2")
+		seen = read(nodeCtx)
+		write(nodeCtx)
 	}).Return(&common.NodeResponse{Status: common.NodeStatusIncomplete, Type: common.NodeResponseTypeView,
 		Inputs: []providers.Input{{Identifier: "attribute", Required: true}}}, nil)
 	mockRunner := NewInterceptorRunnerInterfaceMock(t)
@@ -3423,15 +3424,35 @@ func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes(
 		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
 	fe := &flowEngine{logger: log.GetLogger(), observabilitySvc: setupNodePackageMockObs(t),
 		interceptorRunner: mockRunner}
-	ctx := &EngineContext{Context: context.Background(), ExecutionID: "exec-bound", Graph: mockGraph,
+	ctx = &EngineContext{Context: context.Background(), ExecutionID: executionID, Graph: mockGraph,
 		CurrentNode: mockNode, UserInputs: map[string]string{},
-		ExecutionHistory: map[string]*providers.NodeExecutionRecord{}, boundSubject: "user-1"}
-
+		ExecutionHistory: map[string]*providers.NodeExecutionRecord{}}
+	bind(ctx)
 	_, _, err := fe.executeNodePackage(ctx, mockNode, &FlowStep{}, 0)
-
 	s.Nil(err)
+	return seen, ctx
+}
+
+// A node reads the bound subject; a write on its node context never reaches the engine.
+func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes() {
+	seen, ctx := s.runBoundValueTest("exec-bound",
+		func(n *providers.NodeContext) string { return n.GetBoundSubject() },
+		func(n *providers.NodeContext) { n.SetBoundSubject("user-2") },
+		func(c *EngineContext) { c.boundSubject = "user-1" })
+
 	s.Equal("user-1", seen)
 	s.Equal("user-1", ctx.boundSubject)
+}
+
+// A node sees the project the flow was started for and cannot change it.
+func (s *EngineTestSuite) TestExecuteNodePackage_BoundProjectIsReadOnlyForNodes() {
+	seen, ctx := s.runBoundValueTest("exec-bound-project",
+		func(n *providers.NodeContext) string { return n.GetBoundProject() },
+		func(n *providers.NodeContext) { n.SetBoundProject("project-2") },
+		func(c *EngineContext) { c.boundProject = "project-1" })
+
+	s.Equal("project-1", seen)
+	s.Equal("project-1", ctx.boundProject)
 }
 
 // Only a self flow start binds a user: an execution started as another type that CALLs a

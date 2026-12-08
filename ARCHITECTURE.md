@@ -17,7 +17,7 @@ backend/cmd/server/     # data plane
   servicemanager.go     # calls every internal/*/init.go to register routes
   bootstrap/flows/      # JSON auth/registration flow definitions (auto-seeded)
   repository/           # configdb.db · runtime_transient.db · runtime_persistent.db · entitydb.db created at runtime in the configured data directory (SQLite or Postgres)
-backend/cmd/cpserver/   # control plane: management APIs, configuration versions, gateways
+backend/cmd/cpserver/   # control plane: projects, the registry of gateways (runtimes), console settings
 backend/internal/
   authn/                # credential / OTP / passkey / social login
   oauth/                # OAuth 2.0 + OIDC server (authorize, token, introspect, userinfo, JWKS, DCR)

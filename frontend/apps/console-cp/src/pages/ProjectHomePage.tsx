@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle} from '@thunderid/components';
-import {GatewaysOverview, gatewayColor} from '@thunderid/configure-gateways';
+import {gatewayColor} from '@thunderid/configure-gateways';
 import {useProjectSelection} from '@thunderid/configure-projects';
 import {useRoutes} from '@thunderid/contexts';
 import {Avatar, Box, Card, CardActionArea, PageContent, Stack, Typography, alpha} from '@wso2/oxygen-ui';
@@ -10,6 +10,7 @@ import {Bot, ChevronRight, Cpu, Globe, MCP, Smartphone, UsersRound, Wallet, Webh
 import type {JSX, ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
+import ProjectResources from './home/ProjectResources';
 import useRotation, {useSlotFade} from './home/useRotation';
 import type RouteConfig from '../configs/RouteConfig';
 
@@ -199,7 +200,7 @@ function OnboardResources(): JSX.Element {
 }
 
 /**
- * A project's home: what to set up in it. Its versions and gateways are on its deployment pipeline page.
+ * A project's home: what to set up in it, and what it holds on the selected gateway.
  */
 export default function ProjectHomePage(): JSX.Element {
   const {t} = useTranslation();
@@ -207,16 +208,28 @@ export default function ProjectHomePage(): JSX.Element {
   return (
     <PageContent>
       <DocumentTitle title={project?.displayName} />
-      <GatewaysOverview
-        eyebrow={project?.displayName}
-        headline={t('home:project.headline', 'Organized resources, promoted like code')}
-        lead={t(
-          'home:project.lead',
-          "Manage your resources in an organized way and promote them to production through a CI/CD-style pipeline that follows each resource's deployment lifecycle.",
-        )}
-        beforePipeline={<OnboardResources />}
-        showPipeline={false}
-      />
+      <Stack spacing={5} component="section" aria-label={project?.displayName}>
+        <Stack spacing={1.25} sx={{maxWidth: 900}}>
+          {project && (
+            <Typography variant="overline" color="primary" sx={{fontWeight: 600, letterSpacing: '0.08em'}}>
+              {project.displayName.toUpperCase()}
+            </Typography>
+          )}
+          <Typography variant="h1" sx={{fontSize: {xs: '2rem', md: '2.5rem'}, fontWeight: 400, lineHeight: 1.15}}>
+            {t('home:project.headline', 'Secure what this project builds')}
+          </Typography>
+          <Typography variant="body1" color="text.secondary">
+            {t(
+              'home:project.lead',
+              "Set up this project's applications, agents and APIs. They are managed on the selected runtime.",
+            )}
+          </Typography>
+        </Stack>
+        <Stack spacing={3}>
+          <OnboardResources />
+          <ProjectResources />
+        </Stack>
+      </Stack>
     </PageContent>
   );
 }

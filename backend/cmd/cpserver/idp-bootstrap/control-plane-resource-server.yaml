@@ -1,6 +1,7 @@
 # The Control Plane resource server. The Control Plane issues no tokens: an operator signs into the
 # Control Plane console through a separate identity provider, which issues a token for this resource
-# server. Import this file into that identity provider, not into the Control Plane or a Data Plane.
+# server. Import this file into that identity provider, a Data Plane for instance, not into the
+# Control Plane.
 # Set identifier to the Control Plane's URL, the "resource" the console requests a token for.
 #
 # The Control Plane enforces the system root and the child permissions declared here on its own APIs.
